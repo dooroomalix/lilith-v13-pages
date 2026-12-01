@@ -1,4 +1,4 @@
-# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.1-build101
+# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.2-build102 (Step 14 아군 관절·무기·실루엣 정밀 보완: 어깨·겨드랑이 가중치 평활 · 무기 강체 경계 블렌드 · 신장 상한 1.27 · 보른 망치 손 강체)
 
 《마지막 성문의 수호자》 크리스마스 외전의 **5차 플레이 가능 빌드**입니다.
 본편 `projects/guardian/battle_v2_sd/`(v5.13.2-build532)를 **읽기만 하고 복사해 온 독립 프로젝트**이며,
@@ -6,7 +6,7 @@
 
 - 실행: `index.html` (로컬 HTTP 서버로 열 것 — `python3 -m http.server`)
 - 라이브: <https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2_xmas/>
-- 스크립트 버전: `XMAS-2.7.1-build101` (= `G.VERSION`·`X.VERSION`·`index.html` 쿼리 17개, `<title>`도 동일)
+- 스크립트 버전: `XMAS-2.7.2-build102` (= `G.VERSION`·`X.VERSION`·`index.html` 쿼리 18개, `<title>`도 동일)
 - 코드: `js/` 16개 파일(본편 10개 + `xmas.js` + `lanterns.js` + `chars.js` + `rig.js` + `lobby.js` + `ending.js`), 엔진 PixiJS v8
 - 무대: 눈 내리는 성문 광장 · 크리스마스트리 · 푸른/노란 등불
 

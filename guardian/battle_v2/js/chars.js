@@ -89,7 +89,7 @@
     },
     born: {
       key: 'born', name: '보른', role: '대장장이', en: 'IRON VERDICT', artFacing: 1,
-      bodyPx: 322, hpMax: 880, atk: 160, mainArm: 'near', weapon: 'hammer',
+      bodyPx: 322, hpMax: 880, atk: 160, mainArm: 'far', weapon: 'hammer',
       skinNames: { basic: '대장간 앞치마', gala: '다크 레드 연회복', elite: '대장간 정복' },
       colors: { slash: 0xff8a4a, slash2: 0xffd9a0, edge: 0xfff0d0, glow: 0xff8a4a, ult: 0xffb066, ult2: 0xfff3c4 },
       voice: { atk: null, skill: 'born_support', ult: 'born_support' },

@@ -80,6 +80,12 @@
     armSwing: 0,
   });
 
+  /* Step 14: 늘어남 상한 — 실제로 그려지는 변이 휴지 길이의 1.30배를 넘지 않게 PBD 로 당긴다.
+   * Step 12 는 1.55배/2회였고, 그때 p99 가 1.5배대에 머물렀다. 관절 가중치를 평활해
+   * 원래 늘어남 자체를 줄인 뒤 상한을 1.30 으로 조이고 반복을 4회로 늘려 고르게 편다. */
+  const STRETCH_MAX = 1.27;
+  const LIMIT_PASS = 8;
+
   /* 사람 관절의 실제 가동 범위(rad) — 12프레임/초 SD 리그에서 넘으면 살이 늘어난다 */
   const LIMIT = {
     sh: [-1.45, 1.35], el: [0, 1.70], wr: [-0.55, 0.55],
@@ -492,7 +498,7 @@
       this._solveWorld();
       this._footIK();
       this._skin();
-      this._limitStretch(1.55);   // Step 12: 남은 사슬 경계·긴장 변이 고무줄처럼 늘어나지 않게 상한
+      this._limitStretch(STRETCH_MAX);   // Step 12/14: 남은 사슬 경계·긴장 변이 고무줄처럼 늘어나지 않게 상한
 
       // 몸 전체 변환
       const dirNow = this.yawTarget;
@@ -612,7 +618,7 @@
       if (!E || !E.length) return;
       const pos = this.pos, rest = this.rest;
       let touched = false;
-      for (let it = 0; it < 2; it++) {
+      for (let it = 0; it < LIMIT_PASS; it++) {
         let any = false;
         for (let e = 0; e < E.length; e += 2) {
           const i = E[e], j = E[e + 1];
