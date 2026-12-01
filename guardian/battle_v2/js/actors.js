@@ -321,7 +321,7 @@
       this.moveSpeed = Math.abs(this.vx);
       this.x = G.clamp(this.x + this.vx * k * dt, 120, 1040);
       this.y = G.clamp(this.y + this.vy * k * dt, 492, 664);
-      if (vx !== 0 && Math.abs(vx) > 24) this.facing = Math.sign(vx) >= 0 ? 1 : -1;
+      if (vx !== 0 && Math.abs(vx) > 24 && this.state !== 'cast' && this.state !== 'ult') this.facing = Math.sign(vx) >= 0 ? 1 : -1;
       const speed = Math.hypot(this.vx, this.vy * 0.6);
       if (speed > 16) {
         if (this.state !== 'attack' && this.state !== 'cast') this.state = 'move';

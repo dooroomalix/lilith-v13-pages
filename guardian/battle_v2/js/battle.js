@@ -331,6 +331,7 @@
       if (this.support) this.support.reset();
       this.comboStep = 0; this.comboWindow = 0; this.attackBuffer = 0;
       this.combo = 0; this.comboT = 0;
+      this.avoiding = false;              // Step 15 — 오토 회피 상태도 초기화
       this.kael = null; this.lia = null;
       this._initActors();
       this.kaelSkillActive = 0;
@@ -1200,6 +1201,12 @@
       const cy = h.centerY;
       const dmg = Math.round(h.atk * (sk.dmg || 2));
       const kind = sk.kind;
+      /* Step 15 — 시전 방향·시전 자리를 박아 둔다.
+         다단히트·지연 연출이 끝난 뒤에 판정이 돌아도 "지금 보는 쪽/지금 선 자리"가 아니라
+         "시전할 때 보던 쪽/서 있던 자리" 기준으로 데미지가 들어간다(연출과 판정이 어긋나지 않게). */
+      this.castFace = f;
+      this.castX = h.x;
+      const lock = { facing: f, fromX: h.x };
       if (kind === 'cleave') {
         // 카엘 — 성문의 참격: 3초 연속 참격 (update 의 kaelSkillActive 틱)
         this.kaelSkillActive = 3;
@@ -1215,7 +1222,7 @@
         this.fx.sparkBurst(tx, ty - 80, C.colors.slash2, 40, 620, null, { tex: 'spark' });
         this.scene.shake(10, 0.36, { dirX: f, dirY: 0.5 });
         this.scene.punch(0.024, 0.2);
-        this._skillHit(tx, ty, sk.radius || 320, dmg, { crit: true, color: C.colors.slash2, knock: 260 });
+        this._skillHit(tx, ty, sk.radius || 320, dmg, { crit: true, color: C.colors.slash2, knock: 260, ...lock });
       } else if (kind === 'prayer') {
         this.fx.rune(h.x, h.y - 6, C.colors.slash2, 160, 0.9);
         this.fx.ring(h.x, h.y - 10, C.colors.slash, 300, 0.8, 9);
@@ -1225,7 +1232,7 @@
         const heal = Math.round(h.hpMax * (sk.heal || 0.2));
         h.hp = Math.min(h.hpMax, h.hp + heal);
         this.fx.damage(h.x, h.y - 150, heal, { color: 0x8effc0, size: 26 });
-        this._skillHit(h.x, h.y, sk.radius || 210, dmg, { color: C.colors.slash2, knock: 520 });
+        this._skillHit(h.x, h.y, sk.radius || 210, dmg, { color: C.colors.slash2, knock: 520, ...lock });
       } else if (kind === 'quake') {
         this.fx.shockRing(h.x + 40 * f, h.y - 6, C.colors.slash, 420, 0.6);
         this.fx.groundBurst(h.x + 90 * f, h.y);
@@ -1233,13 +1240,13 @@
         this.fx.debris(h.x + 90 * f, h.y, 10, 0xffcf9a, 1.1);
         this.scene.shake(15, 0.42, { dirX: f, dirY: 0.75 });
         this.scene.punch(0.032, 0.24);
-        this._skillHit(h.x + 60 * f, h.y, sk.radius || 260, dmg, { crit: true, color: C.colors.slash2, knock: 300, stun: sk.stun || 1.5 });
+        this._skillHit(h.x + 60 * f, h.y, sk.radius || 260, dmg, { crit: true, color: C.colors.slash2, knock: 300, stun: sk.stun || 1.5, ...lock });
       } else if (kind === 'frost') {
         this.fx.ring(h.x, h.y - 8, C.colors.slash, 300, 0.8, 8);
         this.fx.shockRing(h.x, h.y - 6, C.colors.slash2, 380, 0.5);
         this.fx.sparkBurst(h.x + 60 * f, h.y - 60, C.colors.slash2, 26, 420, null, { tex: 'spark' });
         this.scene.punch(0.02, 0.2);
-        this._skillHit(h.x + 30 * f, h.y, sk.radius || 250, dmg, { color: C.colors.slash, slow: sk.slow || 2.2 });
+        this._skillHit(h.x + 30 * f, h.y, sk.radius || 250, dmg, { color: C.colors.slash, slow: sk.slow || 2.2, ...lock });
       }
       return true;
     }
@@ -1248,7 +1255,10 @@
        Step 9-1: 원형 AoE 라도 데미지는 히어로가 보는 쪽(h.x · h.facing)의 반원 안에만 들어간다.
        뒤쪽 허용은 G.LANE.back(6px)까지 — 등 뒤·허공 데미지 0 원칙을 전 캐릭터에 통일.
        Step 10-4: 보스 분기에도 적과 같은 깊이(Y) 판정(반경 × 0.75)을 넣어 다른 레인의 보스가
-       AoE 중심점에 피격되지 않게 한다. */
+       AoE 중심점에 피격되지 않게 한다.
+       Step 15: opts.facing / opts.fromX 로 "시전할 때의 방향·자리"를 고정해 받는다.
+       지연 판정(L 궁극 0.62초 등)에서 히어로가 돌아서거나 밀려나도 효과가 그려진 자리와
+       데미지 판정이 같은 기준을 쓴다. */
     _skillHit(cx, cy, radius, dmg, opts = {}) {
       const h = this.kael;
       const hf = opts.facing != null ? opts.facing : ((h && h.facing) || 1);
@@ -1309,10 +1319,16 @@
       if (G.Sfx.playVoice && C.voice.ult) G.Sfx.playVoice(C.voice.ult, { min: 1200, chance: 1 });
 
       const target = this._densestTarget(true);
+      const f = h.facing || 1;
       const tx = target ? G.clamp(target.x, 260, 1060) : G.clamp(h.x + 380 * (h.facing || 1), 260, 1060);
       const ty = target ? target.y : G.GROUND_Y;
       const dmg = Math.round(h.atk * (u.dmg || 3));
       const kind = u.kind;
+      /* Step 15 — 궁극 판정은 시전 방향·시전 자리로 고정한다(0.62초 뒤에 내려꽃는 판정이
+         그사이 돌아선 방향을 따라가면 그려진 자리와 데미지가 어긋난다). */
+      this.castFace = f;
+      this.castX = h.x;
+      const lock = { facing: f, fromX: h.x };
 
       // 1) 사선 컷인 — 고른 캐릭터의 초상·이름·기술명
       this._ultCutIn(C);
@@ -1348,7 +1364,7 @@
           this.scene.zoomTo(1.06, 0.11);
           this.after(0.14, () => this.scene.zoomTo(1, 0.34));
           this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch, dirY: 0.45 });
-          this._skillHit(tx, ty, u.radius || 280, dmg, { crit: true, color: C.colors.ult, knock: G.FEEL.ult.knock });
+          this._skillHit(tx, ty, u.radius || 280, dmg, { crit: true, color: C.colors.ult, knock: G.FEEL.ult.knock, ...lock });
         } else if (kind === 'blessing') {
           this.fx.ring(h.x, h.y - 10, C.colors.ult, 460, 0.9, 14);
           this.fx.pillar(h.x, h.y - 10, C.colors.ult2, 620, 1.0, 220);
@@ -1358,7 +1374,7 @@
           this.fx.damage(h.x, h.y - 170, heal, { color: 0x8effc0, size: 34 });
           this.scene.shake(12, 0.5);
           this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch });
-          this._skillHit(h.x, h.y, u.radius || 320, dmg, { crit: true, color: C.colors.ult, knock: 560 });
+          this._skillHit(h.x, h.y, u.radius || 320, dmg, { crit: true, color: C.colors.ult, knock: 560, ...lock });
         } else if (kind === 'quake') {
           this.fx.shockRing(h.x, h.y - 6, C.colors.ult, 700, 0.8);
           this.fx.shockRing(h.x, h.y - 6, 0xffffff, 460, 0.55);
@@ -1367,7 +1383,7 @@
           this.fx.sparkBurst(h.x, h.y - 40, C.colors.ult2, 60, 800);
           this.scene.shake(20, 0.7, { dirY: 0.9 });
           this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch, dirY: 0.7 });
-          this._skillHit(h.x, h.y, u.radius || 340, dmg, { crit: true, color: C.colors.ult2, knock: 340, stun: u.stun || 2 });
+          this._skillHit(h.x, h.y, u.radius || 340, dmg, { crit: true, color: C.colors.ult2, knock: 340, stun: u.stun || 2, ...lock });
         } else if (kind === 'hunt') {
           for (let i = 0; i < 5; i++) {
             this.after(i * 0.09, () => {
@@ -1379,7 +1395,7 @@
           }
           this.scene.shake(14, 0.5);
           this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch });
-          this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5 });
+          this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5, ...lock });
         }
         G.Sfx.hit(true);
         this.combo += 3;
@@ -2187,11 +2203,14 @@
       if (inp.dodge) this._tryDodge();
 
       if (this.autoMode !== 'manual') this._autoAI(dt);
+      // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
+      if (this.autoMode !== 'manual' && !manualMove) this._autoAvoid(dt);
+      else this.avoiding = false;
       if (manualMove && this.kael.state !== 'dead') {
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
-      } else if (this.autoMode !== 'manual') {
+      } else if (this.autoMode !== 'manual' && !this.avoiding) {
         this._autoMove(dt);
       }
 
@@ -2572,9 +2591,19 @@
 
     _tryAttack() {
       if (this.kael.state === 'dead') return;
+      const CI = G.COMBO_INPUT;
       if (this.kael.state === 'attack') {
-        // 공격 중 입력은 버퍼링해서 콤보로 이어진다
-        if (this.kael.stateT > this.kael.atkCfg.dur * 0.55) this.attackBuffer = 0.34;
+        const a = this.kael.atkCfg;
+        /* Step 15 — 콤보 캔슬: 입력이 대기 중이고 타격 뒤 cancel 초가 지났으면
+           모션이 끝나기를 기다리지 않고 다음 타를 바로 받는다(대기 입력이 없으면 모션은 끝까지 간다). */
+        if (this.attackBuffer > 0 && this.kael.stateT >= this._cancelAt(a)) {
+          this.kael.state = 'idle';
+          this.kael.weaponGlow.alpha = 0;
+          this._tryAttack();
+          return;
+        }
+        // 공격 중 입력은 버퍼링해서 콤보로 이어진다 (게이트를 0.45 로 앞당겨 조금 일찍 눌러도 먹는다)
+        if (this.kael.stateT > a.dur * CI.gate) this.attackBuffer = CI.buffer;
         return;
       }
       if (this.kael.state === 'dodge' || this.kael.state === 'cast') return;
@@ -2593,6 +2622,12 @@
         this.atkCD = this.kael.atkCfg.dur * 0.55;
         this.attackBuffer = 0;
       }
+    }
+
+    /* 다음 콤보 타를 받아 주는 시각 — 타격 뒤 cancel 초, 그래도 모션의 cancelCap 전에는 끊지 않는다 */
+    _cancelAt(a) {
+      const CI = G.COMBO_INPUT;
+      return Math.min((a.hit || 0) + CI.cancel, (a.dur || 0) * CI.cancelCap);
     }
 
     _tryDodge() {
@@ -2645,17 +2680,150 @@
         this._perfectHintShown = false;
       }
 
-      // 자동 회피 (반격만 수동 모드에서도 일반 공격은 회피)
-      if (this.autoMode !== 'manual' && b.state === 'windup' && b.kind !== 'perfect') {
-        const tLeft = b.cfg.tele - b.stateT;
-        const inside = b.teleTargets && b.teleTargets.some((q) => Math.hypot(this.kael.x - q.x, (this.kael.y - q.y) / 0.4) < q.r * 1.05);
-        if (inside && b.kind !== 'perfect' && this.kael.z <= 0 && tLeft < 0.6) this.kael.jump();
-        if (tLeft < 0.3 && tLeft > 0 && inside && this.kael.dodgeCD <= 0 && this.kael.state !== 'dodge' && this.kael.state !== 'attack') {
-          this.kael.dodge();
-          this.fx.ring(this.kael.x, this.kael.y - 8, 0x9fd6ff, 90, 0.35, 3);
-        }
-      }
+      // 자동 회피 — Step 15: 일반 패턴(slam·line·multi·combo)은 "몇 초 뒤 어디가 터지는가"로
+      // 계산해 _autoAvoid 가 이동·점프·회피까지 직접 고른다(보스 예고 중에만 움직인다).
+      // 여기서는 퍼펙트(암흑의 심판)의 반격 창만 관리한다.
+    }
 
+    /* ------------------------------------------------------------------
+     * 오토 위협 회피 (Step 15)
+     *   보스 예고는 패턴마다 폭발하는 자리·시각이 다르다.
+     *     · multi  : 장판 3개가 0.45초 간격으로 따로 터진다 → 가장 먼저 터지는 것부터
+     *     · line   : 길쭉한 직선 — 원(반경)이 아니라 폭 62px 띠로 판정된다
+     *     · combo  : 본타 뒤 0.19·0.38초에 이어 치는 두 타 → 세 번 다 피해야 안전
+     *   지금 내 위치를 덮는 폭발까지 남은 시간(t)을 구해
+     *     ① 코앞(≤0.30초)이면 회피(무적 0.40초) ② 점프 공중 구간에 들어오면 점프
+     *     ③ 시간이 있으면 깊이(W/S)·가로로 장판 밖까지 걸어 나간다.
+     *   맞을 자리가 없으면 보스 예고가 끝날 때까지 제자리를 지킨다 — 걸어 들어갔다가
+     *   다시 맞는 일을 만들지 않는다(거리 유지).
+     * ------------------------------------------------------------------ */
+    _aiZones(b) {
+      const tele = b.cfg.tele;
+      const left = Math.max(0, tele - b.stateT);
+      const out = [];
+      const kind = b.kind;
+      if (kind === 'multi') {
+        (b.teleTargets || []).forEach((q) => {
+          const burst = (q.at || 0) + (q.dur || 0);
+          if (burst > tele + 0.02) return;            // 예고가 끝난 뒤 터지는 장판은 실제로 안 터진다
+          out.push({ x: q.x, y: q.y, r: q.r, t: Math.max(0, burst - b.stateT), shape: 'ellipse' });
+        });
+        return out;
+      }
+      if (kind === 'line') return out;                 // 직선은 _aiLine 이 따로 본다
+      const q = b.teleTarget || { x: b.teleX, y: b.y };
+      out.push({ x: q.x, y: q.y, r: b.cfg.radius, t: left, shape: 'ellipse' });
+      if (kind === 'combo') {
+        // 이어 치는 두 타는 원(반경) 판정이다
+        out.push({ x: b.x, y: b.y, r: b.cfg.radius, t: left + 0.19, shape: 'circle' });
+        out.push({ x: b.x, y: b.y, r: b.cfg.radius, t: left + 0.38, shape: 'circle' });
+      }
+      return out;
+    }
+
+    /* 장판 안인가 — 그리는 모양과 판정이 같아야 한다(타원: 가로 r, 세로 0.4r / 연격: 원) */
+    _aiInZone(q, x, y, pad) {
+      const m = pad == null ? G.AUTO.margin : pad;
+      if (q.shape === 'circle') return Math.hypot(x - q.x, y - q.y) < q.r + m;
+      return Math.hypot(x - q.x, (y - q.y) / 0.4) < q.r + m;
+    }
+
+    /* 직선(돌진) 예고 — 보스 위치에서 히어로를 지나는 폭 62px 띠 */
+    _aiLine(b, h) {
+      if (b.kind !== 'line' || !b.teleTarget) return null;
+      const a = b.teleTarget.angle || 0;
+      const dx = h.x - b.x, dy = h.y - b.y;
+      const along = dx * Math.cos(a) + dy * Math.sin(a);
+      const across = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+      const half = 62 + G.AUTO.margin;
+      return {
+        a, bx: b.x, by: b.y, along, across, half,
+        inRay: along >= -10 && along <= 900 && across <= half,
+        t: Math.max(0, b.cfg.tele - b.stateT),
+      };
+    }
+
+    _aiLineHit(line, x, y) {
+      if (!line) return false;
+      const dx = x - line.bx, dy = y - line.by;
+      const along = dx * Math.cos(line.a) + dy * Math.sin(line.a);
+      const across = Math.abs(-dx * Math.sin(line.a) + dy * Math.cos(line.a));
+      return along >= -10 && along <= 900 && across <= line.half;
+    }
+
+    /* 걸어서 나갈 수 있는 축을 고른다 — 남은 시간 안에 모든 폭발 밖에 서는 방향 */
+    _aiExit(zones, line) {
+      const h = this.kael;
+      const A = G.AUTO;
+      const opts = [{ mx: 0, my: -1 }, { mx: 0, my: 1 }, { mx: -1, my: 0 }, { mx: 1, my: 0 }];
+      let best = null, bestT = -1;
+      for (const o of opts) {
+        let ok = true, need = 0;
+        for (const q of zones) {
+          if (q.t < 0) continue;
+          const t = Math.min(q.t, 2.4);
+          const x = G.clamp(h.x + o.mx * A.stepX * t, 120, 1040);
+          const y = G.clamp(h.y + o.my * A.stepY * t, 492, 664);
+          if (this._aiInZone(q, x, y)) { ok = false; break; }
+          if (t > need) need = t;
+        }
+        if (ok && line && line.t >= 0) {
+          const t = Math.min(line.t, 2.4);
+          const x = G.clamp(h.x + o.mx * A.stepX * t, 120, 1040);
+          const y = G.clamp(h.y + o.my * A.stepY * t, 492, 664);
+          if (this._aiLineHit(line, x, y)) ok = false;
+          if (t > need) need = t;
+        }
+        if (ok && need > bestT) { best = o; bestT = need; }
+      }
+      return best;
+    }
+
+    _autoAvoid(dt) {
+      this.avoiding = false;
+      const h = this.kael;
+      const b = this.boss;
+      if (!b || !b.alive || b.dying || !h || h.state === 'dead') return;
+      if (b.state !== 'windup' || !b.cfg || b.kind === 'summon') return;
+      if (h.state === 'dodge') { this.avoiding = true; return; }
+      const A = G.AUTO;
+      const zones = this._aiZones(b);
+      const line = this._aiLine(b, h);
+      if (!zones.length && !(line && line.inRay)) return;
+
+      // 지금 내 위치를 덮는 폭발 중 가장 급한 것
+      let tHit = null;
+      zones.forEach((q) => {
+        if (q.t < 0) return;
+        if (this._aiInZone(q, h.x, h.y) && (tHit == null || q.t < tHit)) tHit = q.t;
+      });
+      if (line && line.inRay && (tHit == null || line.t < tHit)) tHit = line.t;
+
+      // 맞을 자리가 없다 — 예고가 끝날 때까지 제자리(다시 걸어 들어가지 않는다)
+      if (tHit == null) { this.avoiding = A.hold; return; }
+
+      // ① 코앞이면 회피(무적 0.40초) — 공격 중이어도 캔슬하고 빠져나간다
+      if (tHit <= A.dodgeIn && h.dodgeCD <= 0 && h.state !== 'cast') {
+        this._tryDodge();
+        this.avoiding = true;
+        return;
+      }
+      // ② 점프 공중 구간(z>40)에 폭발이 들어온다
+      if (tHit >= A.jumpFrom && tHit <= A.jumpTo && h.z <= 0 && h.state !== 'cast') {
+        if (h.jump()) { this.avoiding = true; return; }
+      }
+      // ③ 시간이 있으면 깊이·가로로 걸어 나간다
+      const exit = this._aiExit(zones, line);
+      if (exit) {
+        const vx = exit.mx * A.stepX, vy = exit.my * A.stepY;
+        h.moveSpeed = Math.abs(vx);
+        h.move(vx, vy, dt);
+        this.avoiding = true;
+        return;
+      }
+      // ④ 나갈 축이 없다 — 아직 점프·회피 타이밍이 아니면 제자리에서 기다린다.
+      //    (일찍 회피를 써 버리면 정작 폭발 순간에 쿨다운이 남아 그대로 맞는다)
+      this.avoiding = A.hold;
     }
 
     _autoAI(dt) {
@@ -2668,6 +2836,17 @@
       }
       if (closeTarget && this.cooldowns.skill2 <= 0 && this.kael.mp >= 45 && !this.summonActive && this.kael.state !== 'attack') {
         this.useSkill2();
+      }
+
+      /* 리아 협동(R) — Step 15: 오토도 게이지가 차면 쓴다.
+         적이 협동 사거리 안에 있고, 체력이 70% 아래이거나 보스전·다수전이면 바로 발동한다. */
+      if (this.coopState) {
+        const cs = this.coopState();
+        const near = target && Math.abs(target.x - this.kael.x) < G.COOP.followRange;
+        const live = this.enemies.filter((e) => e.alive && !e.dying).length;
+        if (cs.ready && near && (this.kael.hp < this.kael.hpMax * 0.7 || this.phase === 'boss' || live >= 3)) {
+          this.useCoop();
+        }
       }
 
       // 기본 공격
@@ -2702,14 +2881,16 @@
         h.move(mx * 210, 0, dt);
       }
       /* move()는 속도 방향으로 몸을 돌리므로, 물러날 때도 적을 보도록 되돌린다.
-         가까운 적이 사거리(maxR + 60) 안에 있으면 대기·공격 중에도 항상 적 쪽을 본다. */
-      if (abs <= maxR + 60) h.facing = dir >= 0 ? 1 : -1;
+         가까운 적이 사거리(maxR + 60) 안에 있으면 대기·공격 중에도 항상 적 쪽을 본다.
+         Step 15 — 시전(cast·ult) 중에는 몸을 돌리지 않는다(연출과 판정 방향이 엇갈리지 않게). */
+      const canTurn = h.state !== 'cast' && h.state !== 'ult';
+      if (abs <= maxR + 60 && canTurn) h.facing = dir >= 0 ? 1 : -1;
       h.x = G.clamp(h.x, 120, 1040);
       h.obj.x = h.x;
       // y 정렬 — 적의 깊이 레인까지 따라 내려간다
       const dy = target.y - h.y;
       if (Math.abs(dy) > 14) h.move(0, Math.sign(dy) * 95, dt);
-      if (abs <= maxR + 60) h.facing = dir >= 0 ? 1 : -1;
+      if (abs <= maxR + 60 && canTurn) h.facing = dir >= 0 ? 1 : -1;
     }
 
     /* 몸통 겹침 방지 (Step 10-2 · 10-3) — 같은 레인(|dy| < 36)에서 히어로와 적·보스가,
