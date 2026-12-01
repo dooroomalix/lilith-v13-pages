@@ -1,4 +1,4 @@
-# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.0-build100
+# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.1-build101
 
 《마지막 성문의 수호자》 크리스마스 외전의 **5차 플레이 가능 빌드**입니다.
 본편 `projects/guardian/battle_v2_sd/`(v5.13.2-build532)를 **읽기만 하고 복사해 온 독립 프로젝트**이며,
@@ -6,9 +6,15 @@
 
 - 실행: `index.html` (로컬 HTTP 서버로 열 것 — `python3 -m http.server`)
 - 라이브: <https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2_xmas/>
-- 스크립트 버전: `XMAS-2.7.0-build100`
+- 스크립트 버전: `XMAS-2.7.1-build101` (= `G.VERSION`·`X.VERSION`·`index.html` 쿼리 17개, `<title>`도 동일)
 - 코드: `js/` 16개 파일(본편 10개 + `xmas.js` + `lanterns.js` + `chars.js` + `rig.js` + `lobby.js` + `ending.js`), 엔진 PixiJS v8
 - 무대: 눈 내리는 성문 광장 · 크리스마스트리 · 푸른/노란 등불
+
+## XMAS-2.7.1-build101 — Step 13 표기·캐시 토큰 정비 (2026-12-02)
+
+- `<title>`이 `XMAS-2.5.0`으로 3빌드 뒤처져 있던 것을 **`XMAS-2.7.1-build101`** 로 정렬(스크립트 쿼리 17개 `?v=XMAS-2.7.1-build101&r=10` 동일).
+- **에셋 캐시 토큰 `G.ASSET_V` `axmas2.6.0` → `axmas2.7.1`** — Step 12에서 다시 만든 리그·초상이 기존 방문자 캐시에 남지 않게 합니다.
+- 검증: 로컬 Step 12 **42/42** · Step 11-4 **70/70** · 라이브 Step 12 **42/42** · Step 13 라이브 실측 PASS(오류 0).
 
 ## XMAS-2.7.0-build100 — Step 12 아군 그래픽·관절·메쉬 변형 개선 (본편과 동일 바인딩)
 
