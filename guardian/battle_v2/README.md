@@ -51,7 +51,7 @@
 - 정규화 후 Step 8 **42/42**, Step 12 **42/42**, Step 14 **31/31** 모두 통과(신장률 p99 1.29 이하 유지).
 
 ### 5. 검증·배포
-- `node --check` 본편 14/14 OK. 신규 `tools_sd/verify_workflow_step15.py` **78/78 PASS**(78항목, 87초).
+- `node --check` 본편 14/14 OK. 신규 `tools_sd/verify_workflow_step15.py` **78/78 PASS**(78항목, 약 1분).
 - 회귀: Step 8 **42/42** · 9-1 **76/76** · 9-2 **68/68** · 10-2 **60/60** · 10-4 **53/53** · 12 **42/42** · 14 **31/31**.
 - 증빙: `../evidence/workflow_step15_qa.png` · `.json` · `../evidence/workflow_step15/`.
 
