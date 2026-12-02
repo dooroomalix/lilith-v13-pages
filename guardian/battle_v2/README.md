@@ -52,6 +52,14 @@
 - 회귀(기대 버전만 `v5.19.0-build590`·`r=33`로 정렬): Step 19 **77/77**(첫 실행 H1 오토 L 1회 흔들림 → 재실행 46/46) · Step 18 **66/66** · Step 17 **104/104** · Step 16 **46/46** · Step 15 **78/78**.
 - 외전 회귀: `tools_xmas/verify_workflow_step8_xmas.py` **26/26**(XMAS-2.7.5-build105).
 
+### 6. 배포·라이브
+- 커밋 **`b8884da`**(부모 `23dd3a4`) — 본편 9파일 · 외전 7파일 **+140/−131**, 다른 경로 변경 0건·삭제 0건. Pages run **`46838297158` success**.
+- 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` = `v5.19.0-build590` **62/62 ALL PASS**(가로 35 · 세로 16 · 증빙 11), 콘솔·페이지·HTTP·`window.__errors` 0.
+- 라이브 외전 `…/guardian/battle_v2_xmas/` = `XMAS-2.7.5-build105` — 직함 5인(등불지기·대장장이·기록관 포함)·HUD `등불`·쿼리 17개 `?v=XMAS-2.7.5-build105&r=14` 실측.
+- 증빙: `evidence/workflow_step20_qa.png`(16컷) · `workflow_step20_part{1,2,3}.json` · `workflow_step20/*.png`, 라이브 `workflow_step20_live.png` · `_live_part{1,2,3}.json` · `workflow_step20_live/*.png`.
+- 인계: `qa_handover/util_js_build590.js`(SHA256 `d3e0e681c7e052b58c67d35ac0e63109e656e1cdccaa8fba6d1e4dcd226dc0b1`).
+- 남긴 관찰: 세나 말투는 소설(존댓말)·게임(반말)이 다르며 게임은 본편·외전이 일관된다(소설 쪽 통일은 사용자 판단). 외전 노엘 대사·엔딩 자막은 녹음 보이스와 1:1이라 문장을 바꾸지 않았다.
+
 ## Step 19 — UI/UX · 로비 · 모바일 편의성 완성 (v5.18.0-build580, 2026-12-02)
 
 ### 1. 로비 — 선택 상태를 한눈에 (`js/lobby.js`)
