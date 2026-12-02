@@ -4,7 +4,7 @@
 
   /* 보스 컷인 배너 문구 — 시전하는 기술마다 이름이 바뀐다 */
   const BOSS_SKILL_CUTIN = {
-    slam: { move: '지옥의 균열', en: 'ABYSSAL SLAM' },
+    slam: { move: '어둠의 균열', en: 'DARK SLAM' },
     multi: { move: '삼중 그림자 파동', en: 'SHADOW WAVE' },
     perfect: { move: '암흑의 심판', en: 'DARK JUDGEMENT' },
     /* Step 18 — 4스테이지(성문 최심부) 전용 : 배너도 자줏빛 대신 심연빛으로 */
@@ -551,7 +551,7 @@
       this.hud.root.visible = false;
       this.vignette.visible = false;
       const hint = new PIXI.Text({
-        text: '시작하면 성문 대기실에서 동료를 만납니다 · 가로 화면 권장',
+        text: '시작하면 성문 대기실에서 동료들이 기다립니다 · 가로 화면 권장',
         style: { fontFamily: G.FONT, fontSize: 13, fill: 0x6f8fb0, letterSpacing: 1 },
       });
       hint.anchor.set(0.5);
@@ -1483,7 +1483,7 @@
       if (!this.kael || this.kael.state === 'dead') return false;
       if (this.coopActive > 0 || this.coopCd > 0) return false;
       if (this.coopGauge < this.coopMax) {
-        this.showPrompt('협동 게이지 부족', 0xa9c9e8, 0.8);
+        this.showPrompt('협동 게이지가 아직 모자라', 0xa9c9e8, 0.8);
         return false;
       }
       this.coopGauge = 0;
@@ -2004,58 +2004,6 @@
       });
       sub.anchor.set(0, 0.5);
       sub.x = 326; sub.y = 292;
-      c.addChild(sub);
-
-      c.x = -640;
-      c.alpha = 0;
-      this.screenC.addChild(c);
-      this.cutin = c;
-      this.cutT = 0;
-    }
-
-    /* 리아 컷인: 화면 좌측에서 초상화가 미끄러져 들어왔다가 사라진다 */
-    _liaCutIn() {
-      if (this.cutin) {
-        this.cutin.destroy({ children: true });
-        this.cutin = null;
-      }
-      const c = new PIXI.Container();
-      c.zIndex = 15;
-      const band = new PIXI.Graphics();
-      band.poly([-30, 150, 500, 76, 610, 330, -30, 460]).fill({ color: 0x140a2a, alpha: 0.86 });
-      band.poly([-30, 180, 500, 106, 590, 310, -30, 430]).fill({ color: 0x6d3bd1, alpha: 0.22 });
-      band.poly([-30, 450, 200, 360, 240, 374, -30, 476]).fill({ color: 0xc9a8ff, alpha: 0.35 });
-      c.addChild(band);
-
-      const por = new PIXI.Sprite(G.Assets.tex.portraitLia);
-      por.anchor.set(0.5);
-      por.width = 300; por.height = 300;
-      por.x = 168; por.y = 268;
-      c.addChild(por);
-
-      const g = new PIXI.Sprite(G.Assets.tex.glow);
-      g.anchor.set(0.5);
-      g.blendMode = 'add';
-      g.tint = 0xb98bff;
-      g.width = 520; g.height = 520;
-      g.x = 168; g.y = 278;
-      g.alpha = 0.35;
-      c.addChild(g);
-
-      const name = new PIXI.Text({
-        text: '리아 · 빛의 심판',
-        style: G.style({ fontSize: 40, fontWeight: '900', fill: 0xf4ecff, letterSpacing: 3, stroke: { color: 0x2a1052, width: 8 } }),
-      });
-      name.anchor.set(0, 0.5);
-      name.x = 322; name.y = 242;
-      c.addChild(name);
-
-      const sub = new PIXI.Text({
-        text: 'SUMMON  ·  기록관의 빛',
-        style: G.style({ fontSize: 17, fill: 0xc9b0ff, fontWeight: '800', letterSpacing: 2 }),
-      });
-      sub.anchor.set(0, 0.5);
-      sub.x = 326; sub.y = 290;
       c.addChild(sub);
 
       c.x = -640;
@@ -3127,7 +3075,7 @@
         if (!this.muted) G.Sfx.ui(true);
         this._buildPauseOverlay();
       });
-      mkBtn('처음부터', 428, () => { this.togglePause(); this._defeat('처음부터'); });
+      mkBtn('처음부터', 428, () => { this.togglePause(); this._defeat('판을 새로 시작'); });
       this.overlay.addChild(c);
       this.pauseActive = true;
       if (this.overlayDark && G.isPortrait()) this.overlayDark.visible = true;

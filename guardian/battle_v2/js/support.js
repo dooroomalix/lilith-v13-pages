@@ -20,7 +20,7 @@
       tag: 'THE LAMP KEEPER',
       color: 0xffc247, light: 0xffe9a8, dark: 0x241703,
       voice: 'ara_support', cd: 17,
-      caption: '최대 체력 18% 회복 · 주변 적 밀어내기',
+      caption: '최대 체력 18% 회복 · 주변 적 밀쳐내기',
       sub: '등불지기 · LAMPBEARER\'S WARMTH',
     },
     born: {
@@ -28,7 +28,7 @@
       tag: 'THE FORGEMASTER',
       color: 0xff8a3c, light: 0xffc98c, dark: 0x200d03,
       voice: 'born_support', cd: 15,
-      caption: '전방 강타 · 기절 1.8초 · 방어력 -25%',
+      caption: '전방 강타 · 기절 1.8초 · 적 방어 -25%',
       sub: '대장장이 · IRON VERDICT',
     },
     sena: {

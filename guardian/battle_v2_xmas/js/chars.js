@@ -54,7 +54,7 @@
       ],
     },
     ara: {
-      key: 'ara', name: '아라', role: '온기의 치유사', artFacing: 1,
+      key: 'ara', name: '아라', role: '등불지기', artFacing: 1,
       bodyPx: 300, hpMax: 720, atk: 132, mainArm: 'near', weapon: 'bowl',
       skinNames: { basic: '순례자의 외투', santa: '산타 코트', gala: '다크 레드 연회복' },
       colors: { slash: 0xffb066, slash2: 0xffe7c4, edge: 0xfff6e0, glow: 0xffb066, ult: 0xffd166, ult2: 0xfff3c4 },
@@ -75,7 +75,7 @@
       ],
     },
     born: {
-      key: 'born', name: '보른', role: '강철의 대장장이', artFacing: 1,
+      key: 'born', name: '보른', role: '대장장이', artFacing: 1,
       bodyPx: 322, hpMax: 880, atk: 160, mainArm: 'far', weapon: 'hammer',
       skinNames: { basic: '대장간 앞치마', santa: '산타 코트', gala: '다크 레드 연회복' },
       colors: { slash: 0xff8a4a, slash2: 0xffd9a0, edge: 0xfff0d0, glow: 0xff8a4a, ult: 0xffb066, ult2: 0xfff3c4 },
@@ -96,7 +96,7 @@
       ],
     },
     sena: {
-      key: 'sena', name: '세나', role: '밤그늘 추적자', artFacing: 1,
+      key: 'sena', name: '세나', role: '기록관', artFacing: 1,
       bodyPx: 316, hpMax: 660, atk: 148, mainArm: 'near', weapon: 'dagger',
       skinNames: { basic: '밤그늘 사냥복', santa: '산타 코트', gala: '다크 레드 연회복' },
       colors: { slash: 0x8fd6ff, slash2: 0xe8f6ff, edge: 0xffffff, glow: 0x8fd6ff, ult: 0x9fd6ff, ult2: 0xffffff },

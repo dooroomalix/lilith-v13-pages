@@ -222,7 +222,7 @@
       this.bossPortraitKey = null;
       root.addChild(this.bossPortrait);
 
-      // 등블 게이지 (외전) — 켜진 등불 4칸 + 빛의 온기/한기 라벨
+      // 등불 게이지 (외전) — 켜진 등불 4칸 + 빛의 온기/한기 라벨
       this.lanternG = new PIXI.Graphics();
       root.addChild(this.lanternG);
       this.lanternText = this._text('lantern', '', G.style({ fontSize: 12, fill: 0xffe0a0, fontWeight: '800', letterSpacing: 1 }), root);
@@ -851,7 +851,7 @@
         this._bossGhostP = 1;
       }
 
-      // 등블 게이지 (외전 : 소등/재점화 상태)
+      // 등불 게이지 (외전 : 소등/재점화 상태)
       this.lanternG.clear();
       if (game.lanterns) {
         const st = game.lanterns.state();
@@ -866,7 +866,7 @@
           }
           outline(this.lanternG, lx, ly, 20, 25, 5, st.litFlags[i] ? 0xffd166 : 0x51718f, 0.65, 1);
         }
-        this.lanternText.text = (st.chill ? '한기 · 등블 ' : '빛의 온기 · 등블 ') + st.lit + '/' + st.total;
+        this.lanternText.text = (st.chill ? '한기 · 등불 ' : '빛의 온기 · 등불 ') + st.lit + '/' + st.total;
         this.lanternText.style.fill = st.chill ? 0xa8d8ff : 0xffe0a0;
         this.lanternText.alpha = 1;
       } else {

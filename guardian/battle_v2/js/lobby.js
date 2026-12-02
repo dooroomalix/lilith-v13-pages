@@ -39,11 +39,11 @@
   /* 지원 편성 — 실제 전투 효과(support.js CARDS)와 같은 내용으로 적는다 */
   const SUPPORT = [
     { key: 'ara', name: '아라', role: '등불지기', portrait: 'portraitAra', color: 0xffc247,
-      caption: '체력 18% 회복 · 주변 적 밀어내기' },
+      caption: '체력 18% 회복 · 주변 적 밀쳐내기' },
     { key: 'born', name: '보른', role: '대장장이', portrait: 'portraitBorn', color: 0xff8a3c,
-      caption: '전방 강타 · 기절 1.8초 · 방어력 -25%' },
+      caption: '전방 강타 · 기절 1.8초 · 적 방어 -25%' },
     { key: 'sena', name: '세나', role: '기록관', portrait: 'portraitSena', color: 0xb98bff,
-      caption: '적 이동 -35% · 아군 쿨타임 -2.5초' },
+      caption: '적 이동 -35%(3.5초) · 아군 쿨타임 -2.5초' },
   ];
 
   /* 조작 안내 — 전투 조작은 절대 바뀌지 않는다 */
@@ -53,7 +53,7 @@
     ['↑   /   Space', '점프'],
     ['J', '공격 (3연타)'],
     ['K   /   L', '스킬 · 궁극기'],
-    ['R   /   C', '리아 협동 · 성광 협공'],
+    ['R   /   C', '협동 (성광 협공 · 호응)'],
     ['Shift', '회피 (퍼펙트 반격)'],
     ['Q   /   P', '물약 · 일시정지'],
     ['M', '소리 켜기 · 끄기'],
@@ -853,10 +853,11 @@
 
       this.bubbleText = new PIXI.Text({
         text: '',
-        style: G.style({ fontSize: 20, fill: 0xf2f8ff, wordWrap: true, wordWrapWidth: B.w - 64, lineHeight: 29, align: 'center' }),
+        style: G.style({ fontSize: P.mode === 'portrait' ? 19 : 20, fill: 0xf2f8ff, wordWrap: true,
+          wordWrapWidth: B.w - 64, lineHeight: P.mode === 'portrait' ? 26 : 29, align: 'center' }),
       });
       this.bubbleText.anchor.set(0.5);
-      this.bubbleText.x = B.w / 2; this.bubbleText.y = B.h / 2 + 2;
+      this.bubbleText.x = B.w / 2; this.bubbleText.y = B.h / 2;
       this.bubbleC.addChild(this.bubbleText);
 
       // 힌트 문구
@@ -1234,7 +1235,7 @@
       const me = CAST[this.sel] ? CAST[this.sel].key : 'kael';
       (this.supportRows || []).forEach((r) => {
         const out = r.key === me;
-        r.cap.text = out ? '이번 전투에는 직접 출전합니다 · 지원 제외' : r.base;
+        r.cap.text = out ? '이번 전투엔 직접 출전 · 지원 제외' : r.base;
         r.cap.style.fill = out ? 0x8a6f3e : 0xa8c2d8;
         if (r.role) r.role.alpha = out ? 0.4 : 1;
       });

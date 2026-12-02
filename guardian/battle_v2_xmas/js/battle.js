@@ -894,7 +894,7 @@
       this.fx.shockRing(boss.x, boss.y - 6, A.aura, 640, 0.9);
       this.fx.pillar(boss.x, boss.y - 10, 0x9f7bff, 560, 0.85, 180);
       this.fx.sparkBurst(boss.x, boss.centerY - 40, 0xd9c2ff, 52, 760);
-      this.showPrompt('각성 · 노엘  ·  체력 +300% / 데미지 +200%', 0xd9c2ff, 2.2);
+      this.showPrompt('각성 · 노엘 · 다시 일어나 더 사납게 덤빈다', 0xd9c2ff, 2.2);
       G.Sfx.bossRoar();
     }
 
@@ -913,7 +913,7 @@
       this.after(0.8, () => this.scene.zoomTo(1, 0.7));
       this.fx.shockRing(boss.x, boss.y - 8, 0xff2a3a, 640, 0.95);
       this.fx.burst(boss.x - 40, boss.centerY, { color: 0xc21f36, core: 0xffe0e6, rays: 24, length: 320, width: 12, dur: 0.4 });
-      this.showPrompt('광폭화 · 자해 + 공격 속도 +200%', 0xff6a7e, 2.4);
+      this.showPrompt('광폭화 · 제 몸을 던져 마구 휘두른다', 0xff6a7e, 2.4);
       this.after(1.2, () => this.dialogueLine('노엘', B.cut.line, this._voiceDur(B.voice, 3.6)));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice(B.voice, { min: 0, chance: 1, pri: 6 });

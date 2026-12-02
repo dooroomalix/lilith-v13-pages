@@ -515,7 +515,7 @@
         return out;
       },
       hudHits: () => ({ coop: { ...game.hud.buttons.coop } }),
-      result: (win) => { if (win) game._victory(); else game._defeat('검증'); },
+      result: (win) => { if (win) game._victory(); else game._defeat('다시 시작'); },
       jump: () => game.kael.jump(),
       summon: () => game.useSkill2(),
       skill1: () => game.useSkill1(),
