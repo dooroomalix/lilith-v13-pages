@@ -372,7 +372,7 @@
         p.zone.text = on ? '선택됨' : p.stage.zones.length + '구역';
       });
       const st = G.STAGES[cur] || G.STAGES[0];
-      if (this.sortieSub) {
+      if (this.sortieSub && this.sortieSub.style) {
         this.sortieSub.text = st.order + '스테이지 · ' + st.name;
       }
       this._updateSummary();
@@ -1039,7 +1039,7 @@
     }
 
     _updateSummary() {
-      if (!this.sumText) return;
+      if (!this.sumText || !this.sumText.style) return;   // Step 21 — 다시 만드는 중(파괴된 텍스트) 보호
       const st = G.STAGES[this.game.stageIndex | 0] || G.STAGES[0];
       const rw = st.reward ? st.reward.name + ' ×' + st.reward.count : '';
       const land = P.mode === 'landscape';
@@ -1116,8 +1116,10 @@
       this.tips = 0;
       this.lineIdx = 0;
       this._hintRevert = 0;
-      this.hintText.text = '캐릭터를 누르면 대사가 바뀝니다';
-      this.hintText.style.fill = COL.dim;
+      if (this.hintText) {
+        this.hintText.text = '캐릭터를 누르면 대사가 바뀝니다';
+        this.hintText.style.fill = COL.dim;
+      }
       // 직전 출전 캐릭터·스킨을 그대로 이어 받는다 (재도전에도 유지)
       if (this.game && this.game.deployChar) {
         const i = CAST.findIndex((c) => c.key === this.game.deployChar);
@@ -1522,6 +1524,17 @@
       this.stagePills = [];
       this.rig = null;
       this.rigKey = null;
+      // Step 21 — 화면 크기가 바뀌어 다시 만들 때, 먼저 그리는 단계(_buildStageSelect → _drawStageSel)가
+      // 이미 파괴된 텍스트의 style(null)을 건드리지 않도록 이전 위젯 참조를 비운다. 모두 다시 만들어진다.
+      this.sumText = null;
+      this.sortieSub = null;
+      this.hintText = null;
+      this.bubbleText = null;
+      this.nameText = null;
+      this.roleText = null;
+      this.autoChipText = null;
+      this.tabBtns = null;
+      this.resultBadge = null;
       Object.assign(this, keep);
       this.playLog = this.playLog || [];
       this._build();
