@@ -49,8 +49,8 @@
 - 증빙: `../evidence/workflow_step18_qa.png`(16컷 몽타주)·`workflow_step18_part{1,2,3}.json`·`workflow_step18/*.png`, 라이브 `workflow_step18_live.png`·`_live_part*.json`·`workflow_step18_live/*.png`.
 
 ### 5. 배포·라이브
-- `dooroomalix/lilith-v13-pages` 커밋 — `guardian/battle_v2/`만 변경(외전 `guardian/battle_v2_xmas/` 무변경). Pages run success.
-- 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` `G.VERSION = v5.17.0-build570` — 로컬과 같은 검증으로 실측하며, 커밋·run 번호는 배포 직후 문서 커밋에서 확정한다.
+- `dooroomalix/lilith-v13-pages` 커밋 **`c7f1171`** — `guardian/battle_v2/` 7파일 **+589/−89**(`index.html`·`README.md`·`js/{util,stages,actors,battle,main}.js`), 외전 `guardian/battle_v2_xmas/`·다른 경로 변경 0건. Pages run **`46812467767` success**.
+- 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` `G.VERSION = v5.17.0-build570` — **66/66 ALL PASS**(가로 54 · 세로 5 · 증빙 7), 콘솔·페이지·HTTP·`window.__errors` 0.
 
 ## Step 17 — 본편 4스테이지 「성문 최심부」 (v5.16.0-build560, 2026-12-02)
 
