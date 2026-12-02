@@ -29,7 +29,7 @@
 
 ### 4. 공식 배포·라이브
 - 커밋 **`b78ac23`**(부모 `3178158`) — `guardian/battle_v2/`·`guardian/battle_v2_xmas/` **6파일 +40/−40**(`index.html`·`js/{stages,util}.js` · 외전 `index.html`·`js/{util,xmas}.js`), 다른 경로 변경 0건.
-- GitHub Actions `pages build and deployment` run **`46875958065` success**. 문서 커밋 **`3f461a8`** → run **`46877145184` success** — **최종 라이브 트리 `3f461a8`**(코드 `b78ac23`과 동일).
+- GitHub Actions `pages build and deployment` run **`46875958065` success**. 문서 커밋 **`3f461a8`**·**`ffd6b4c`** → run **`46877145184`**·**`46877468219`** success — 라이브 트리는 코드 `b78ac23`과 동일하고 README만 갱신된다.
 - 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` = **`v5.21.0-build610`** — `verify_workflow_step22.py --live` **54/54 ALL PASS**(본편 20 · 외전·반응형 19 · 정적 15).
 - 라이브 외전 `…/guardian/battle_v2_xmas/` = **`XMAS-2.7.7-build107`** — 쿼리 17개 `r=16`, 첫 로딩 2.0s · 71요청, 4xx/실패 0.
 - **Step 21 회귀 재실행(로컬)** — 새 빌드에서 `verify_workflow_step21.py` **51/51**(23·14·14)로 기존 게이트도 그대로 통과.
