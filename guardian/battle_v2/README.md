@@ -40,6 +40,12 @@
 - 오버레이 ON/OFF·링·바닥 tint, **직전 배포본(v5.15.4)과 1~3스테이지 화면 평균색 거리 0.1~0.6**(같은 공기) · 4스테이지만 34.7(뚜렷이 다름).
 - 조작 8키+R·점프·K 정면/등 뒤 0·오토 3모드, 세로 두 화면 카드 4장·전투 버튼 겹침 0·보스·승리, 콘솔·페이지·HTTP·`window.__errors` 0.
 - `node --check` 14/14 OK.
+- **회귀(픽셀)**: 직전 배포본 `v5.15.4-build554` 와 같은 조건으로 화면을 찍어 비교 — 1·2·3스테이지 평균색 거리 **0.3 / 0.2 / 0.1**(같은 공기), 4스테이지만 **41.8**.
+- 증빙: `../evidence/workflow_step17_qa.png`(19컷 몽타주)·`workflow_step17_part{1,2,3}.json`·`workflow_step17/*.png`, 라이브 `workflow_step17_live.png`·`workflow_step17_live_part*.json`·`workflow_step17_live/*.png`.
+
+### 5. 배포·라이브
+- `dooroomalix/lilith-v13-pages` 커밋 **`2dd7991`**(부모 `4cdeb62`) — `guardian/battle_v2/` 7파일 **+327/−50**, 다른 경로 변경 0건. Pages run **`46790820414` success**.
+- 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` `G.VERSION = v5.16.0-build560` — **104/104 ALL PASS**(가로 67 · 세로 21 · 화면색 16), 콘솔·페이지·HTTP·`window.__errors` 0.
 
 ## Step 16 — 사운드·BGM·보이스 믹스 밸런스 정비 (v5.15.4-build554, 2026-12-02)
 
