@@ -92,7 +92,6 @@
       this.potionLabel.zIndex = 8;
       this.gBuff.addChild(this.buffG = new PIXI.Graphics());
       this.hpGhost = 1;
-      this.mpGhost = 1;
       this.build();
       this._groupify();
       this.mode = 'landscape';
@@ -166,7 +165,7 @@
 
       this.nameText = this._text('name', 'Lv.1 카엘', G.style({ fontSize: 17, fill: 0xf2f8ff, fontWeight: '900' }), root);
       this.nameText.x = 104; this.nameText.y = 19;
-      this.classText = this._text('class', '성문기사 · GUARDIAN', G.style({ fontSize: 10, fill: 0x9fc0e0, fontWeight: '800', letterSpacing: 1 }), root);
+      this.classText = this._text('class', '성문기사', G.style({ fontSize: 10, fill: 0x9fc0e0, fontWeight: '800', letterSpacing: 1 }), root);
       this.classText.x = 186; this.classText.y = 25;
 
       this.hpNum = this._text('hpnum', '520/520', G.style({ fontSize: 13, fill: 0xffffff, fontWeight: '900', stroke: { color: 0x073a1c, width: 3.5 } }), root);
@@ -296,15 +295,9 @@
       const g = this.panelG;
       g.clear();
       // 상태 패널
-      plate(g, 14, 12, 340, 96, 12, C.plate, 0.74);
-      outline(g, 14, 12, 340, 96, 12, C.gold, 0.55, 1.6);
-      outline(g, 18, 16, 332, 88, 10, C.edge, 0.18, 1);
-      diamond(g, 14, 60, 5, C.gold, 0.9);
-      diamond(g, 354, 60, 5, C.gold, 0.9);
-      // 초상화 프레임
-      g.roundRect(22, 23, 72, 72, 9).fill({ color: 0x0b2036, alpha: 0.95 });
-      g.roundRect(22, 23, 72, 72, 9).stroke({ width: 2, color: C.edge, alpha: 0.55 });
-      g.roundRect(25, 26, 66, 22, 7).fill({ color: 0x9fd6ff, alpha: 0.10 });
+      plate(g, 14, 14, 326, 85, 6, 0x10141c, 0.86);
+      g.rect(14, 25, 2, 62).fill({ color: C.gold, alpha: 0.88 });
+      g.roundRect(22, 23, 72, 72, 9).stroke({ width: 1.5, color: C.goldDim, alpha: 0.9 });
 
       const r = this.rightG;
       r.clear();
@@ -768,7 +761,7 @@
     setHero(C, skin) {
       if (!C) return;
       if (this.nameText) this.nameText.text = 'Lv.1 ' + C.name;
-      if (this.classText) this.classText.text = C.role + ' · GUARDIAN';
+      if (this.classText) this.classText.text = C.role;
       const path = (G.CHARS && G.CHARS.portrait) ? G.CHARS.portrait(C.key, skin || 'basic') : null;
       if (!path) return;
       G.Assets._img(path).then((img) => {
@@ -790,43 +783,26 @@
       const kael = game.kael;
       const g = this.bars;
       g.clear();
-      const bx = 104, bw = 224;
-      const by = 46, bh = 15;
-
-      // HP: 늦게 따라오는 잔상(피해량) 위에 실제 HP
+      const bx = 104, bw = 224, by = 47, bh = 16;
       const hpP = G.clamp(kael.hp / kael.hpMax, 0, 1);
       this.hpGhost = Math.max(hpP, this.hpGhost - dt * 0.55);
-      g.roundRect(bx, by, bw, bh, 5).fill({ color: C.hpDark, alpha: 0.95 });
-      g.roundRect(bx + 1, by + 1, (bw - 2) * this.hpGhost, bh - 2, 4).fill({ color: 0xff8fa0, alpha: 0.55 });
-      g.roundRect(bx + 1, by + 1, (bw - 2) * hpP, bh - 2, 4).fill({ color: C.hp, alpha: 0.98 });
-      g.roundRect(bx + 1, by + 1, (bw - 2) * hpP, (bh - 2) * 0.46, 3).fill({ color: C.hpTop, alpha: 0.45 });
-      g.roundRect(bx + 1, by + bh - 5, (bw - 2) * hpP, 3, 2).fill({ color: 0x0a5b2c, alpha: 0.5 });
-      g.roundRect(bx, by, bw, bh, 5).stroke({ width: 1.2, color: 0x9fe8b8, alpha: 0.55 });
-      for (let i = 1; i < 6; i++) {
-        g.rect(bx + (bw / 6) * i, by + 1, 1, bh - 2).fill({ color: 0x03140b, alpha: 0.5 });
+      g.rect(bx, by, bw, bh).fill({ color: 0x39222b });
+      if (this.hpGhost > hpP) {
+        g.rect(bx + bw * hpP, by, bw * (this.hpGhost - hpP), bh).fill({ color: 0xe5be83 });
       }
-      // 저체력 경고
+      if (hpP > 0) g.rect(bx, by, bw * hpP, bh).fill({ color: 0xb64555 });
       if (hpP < 0.3) {
-        const pulse = 0.5 + 0.5 * Math.sin(game.time * 9);
-        g.roundRect(bx - 1, by - 1, bw + 2, bh + 2, 6).stroke({ width: 2, color: 0xff5b6e, alpha: 0.25 + 0.5 * pulse });
+        const pulse = 0.6 + 0.2 * Math.sin(game.time * 6);
+        g.rect(bx, by, bw, bh).stroke({ width: 2, color: 0xffc8bd, alpha: pulse });
       }
-
-      // MP
-      const my = 70, mh = 9;
+      const my = 70, manaWidth = 174, mh = 12;
       const mpP = G.clamp(kael.mp / kael.mpMax, 0, 1);
-      this.mpGhost = G.lerp(this.mpGhost, mpP, 1 - Math.pow(0.002, dt));
-      g.roundRect(bx, my, bw, mh, 4).fill({ color: C.mpDark, alpha: 0.95 });
-      g.roundRect(bx + 1, my + 1, (bw - 2) * mpP, mh - 2, 3).fill({ color: C.mp, alpha: 0.95 });
-      g.roundRect(bx + 1, my + 1, (bw - 2) * mpP, (mh - 2) * 0.45, 2).fill({ color: 0xbfe3ff, alpha: 0.5 });
-      g.roundRect(bx, my, bw, mh, 4).stroke({ width: 1, color: 0x9fd0ff, alpha: 0.5 });
-      // 흐르는 빛
-      const sweep = ((game.time * 0.35) % 1) * bw;
-      g.rect(bx + sweep, my + 1, 12, mh - 2).fill({ color: 0xffffff, alpha: 0.10 });
-
-      if (this.hpNum.text !== `${Math.ceil(kael.hp)}/${kael.hpMax}`) this.hpNum.text = `${Math.ceil(kael.hp)}/${kael.hpMax}`;
-      this.hpNum.x = bx + bw - this.hpNum.width - 6; this.hpNum.y = by - 1;
-      if (this.mpNum.text !== `${Math.floor(kael.mp)}/${kael.mpMax}`) this.mpNum.text = `${Math.floor(kael.mp)}/${kael.mpMax}`;
-      this.mpNum.x = bx + bw - this.mpNum.width - 6; this.mpNum.y = my - 2;
+      g.rect(bx, my, manaWidth, mh).fill({ color: 0x203548 });
+      if (mpP > 0) g.rect(bx, my, manaWidth * mpP, mh).fill({ color: 0x367ea6 });
+      this.hpNum.text = `HP  ${Math.ceil(kael.hp)}/${kael.hpMax}`;
+      this.hpNum.x = bx + 5; this.hpNum.y = by - 1;
+      this.mpNum.text = `MP  ${Math.floor(kael.mp)}/${kael.mpMax}`;
+      this.mpNum.x = bx + 5; this.mpNum.y = my - 1;
 
       // 타이머
       const tStr = G.fmtTime(game.timeLeft);
