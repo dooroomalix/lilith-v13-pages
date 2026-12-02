@@ -170,6 +170,7 @@
       this.mainArm = this.char ? this.char.mainArm : 'far';
       this.rig = null;
       this.stepPhase = 0;
+      this.gaitDistance = 0;
       if (this.char && G.Rigs && G.CHARS) {
         const def = G.Rigs.get(G.CHARS.rigKey(this.char.key, this.skin));
         if (def) {
@@ -319,8 +320,10 @@
         this.game.fx.dust(this.x, this.y, Math.sign(this.vx), 0.9);
       }
       this.moveSpeed = Math.abs(this.vx);
+      const startX = this.x, startY = this.y;
       this.x = G.clamp(this.x + this.vx * k * dt, 120, 1040);
       this.y = G.clamp(this.y + this.vy * k * dt, 492, 664);
+      this.gaitDistance = Math.hypot(this.x - startX, (this.y - startY) * 0.6);
       if (vx !== 0 && Math.abs(vx) > 24 && this.state !== 'cast' && this.state !== 'ult') this.facing = Math.sign(vx) >= 0 ? 1 : -1;
       const speed = Math.hypot(this.vx, this.vy * 0.6);
       if (speed > 16) {
@@ -626,10 +629,10 @@
         st = 'jump'; p = G.clamp(this.z / 190, 0, 1);
       } else if (this.landT > 0) {
         st = 'land'; p = 1 - this.landT / 0.16;
-      } else if (this.state === 'move') {
+      } else if (this.state === 'move' && this.gaitDistance > 0 && dt > 0) {
         st = 'move';
-        const sp = Math.hypot(this.vx, this.vy * 0.6);
-        this.stepPhase = (this.stepPhase + (sp * dt) / 26) % (Math.PI * 2);
+        const sp = this.gaitDistance / dt;
+        this.stepPhase = (this.stepPhase + this.gaitDistance / 26) % (Math.PI * 2);
         cfg.stepPhase = this.stepPhase; cfg.speed = sp;
       }
       r.setFacing(this.facing);
