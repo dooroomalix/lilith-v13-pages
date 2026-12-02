@@ -1,5 +1,6 @@
 /* scene.js : 배경(황혼 폐허) 입체 레이어 — 원경 안개 · 성문 빛줄기 · 바닥 안개 · 전경 안개 · 부유 입자 · 카메라
- *            + 스테이지별 공기(look) — 3스테이지 '그림자 성채'는 자줏빛 어둠·왕좌·봉인진을 덧입는다 (Step 9-3) */
+ *            + 스테이지별 공기(look) — 3스테이지 '그림자 성채'는 자줏빛 어둠·왕좌·봉인진 (Step 9-3),
+ *              4스테이지 '성문 최심부'는 청록빛 심연·성문 아치·계단·봉인진을 덧입는다 (Step 17) */
 (function () {
   function gradTexture(w, h, stops) {
     const c = document.createElement('canvas');
@@ -296,6 +297,163 @@
     return { c, runesC, runes, fogs, motes, throneGlow };
   }
 
+  /* ---- 4스테이지 '성문 최심부' 전용 오버레이 (Step 17) -----------------
+   * 3스테이지의 자줏빛 성채와 한눈에 구분되는 **차가운 청록 심연**이다.
+   * (1) 남색 암막 (2) 거대한 성문 아치와 봉인의 심장(발광 핵) — 그 빛이 계단으로
+   * 내려오는 빛기둥 (3) 좌우로 무너진 기둥과 계단 능선 (4) 바닥 봉인진(반대로 도는)
+   * (5) 청록 안개·떠오르는 입자. 1~3스테이지에서는 이 레이어를 끈 채 그대로다. */
+  function sanctumLook() {
+    const c = new PIXI.Container();
+    const W = 1280, H = 720;
+    const stone = 0x03121c;
+    const rim = 0x9fe8ff;
+    const deep = 0x7fe4ff;
+
+    // (1) 암막 — 위는 짙은 남색, 아래는 물빛이 도는 어둠
+    const veil = new PIXI.Graphics();
+    veil.rect(0, 0, W, H).fill({ color: 0x021019, alpha: 0.40 });
+    veil.rect(0, 0, W, 280).fill({ color: 0x01080f, alpha: 0.50 });
+    // 중단 — 바탕 그림의 노을빛이 남지 않도록 한 겹 더 깐다 (최심부는 해가 없는 곳이다)
+    veil.rect(0, 240, W, 280).fill({ color: 0x02121c, alpha: 0.46 });
+    veil.rect(0, H - 240, W, 240).fill({ color: 0x031c25, alpha: 0.34 });
+    // 좌·우 가장자리 비네트 — 바탕의 따뜻한 빛(노을)을 눌러 시야를 성문 안쪽으로 모은다
+    veil.rect(0, 120, 340, H - 240).fill({ color: 0x010c14, alpha: 0.44 });
+    veil.rect(W - 340, 120, 340, H - 240).fill({ color: 0x010c14, alpha: 0.44 });
+    c.addChild(veil);
+
+    // (2) 성문 아치 — 성문의 가장 안쪽. 위로 갈수록 좁아지는 첨두 아치
+    const arch = new PIXI.Graphics();
+    const cx = 640, baseY = 470, topY = 52;
+    const outer = [cx - 222, baseY, cx - 222, 210, cx - 196, 130, cx - 128, topY + 26,
+      cx, topY, cx + 128, topY + 26, cx + 196, 130, cx + 222, 210, cx + 222, baseY];
+    arch.poly(outer).fill({ color: stone, alpha: 0.94 });
+    arch.poly([cx - 222, baseY, cx - 222, 210, cx - 196, 130, cx - 128, topY + 26,
+      cx, topY, cx + 128, topY + 26, cx + 196, 130, cx + 222, 210, cx + 222, baseY])
+      .stroke({ color: rim, width: 2.4, alpha: 0.30 });
+    // 아치 안쪽 — 빛의 핵이 보이는 심연
+    const inner = [cx - 172, baseY, cx - 172, 218, cx - 148, 152, cx - 96, topY + 62,
+      cx, topY + 40, cx + 96, topY + 62, cx + 148, 152, cx + 172, 218, cx + 172, baseY];
+    arch.poly(inner).fill({ color: 0x01141d, alpha: 0.96 });
+    arch.poly(inner).stroke({ color: deep, width: 1.6, alpha: 0.26 });
+    // 아치 늑골 — 안쪽을 따라 이어지는 두 번째 테두리
+    const rib = [cx - 196, baseY, cx - 196, 214, cx - 172, 141, cx - 112, topY + 44,
+      cx, topY + 22, cx + 112, topY + 44, cx + 172, 141, cx + 196, 214, cx + 196, baseY];
+    arch.poly(rib).stroke({ color: 0x6fd0ec, width: 1.2, alpha: 0.17 });
+    // 아치 기둥의 세로 홈
+    for (let i = 0; i < 5; i++) {
+      const y0 = 250 + i * 44;
+      arch.moveTo(cx - 214, y0).lineTo(cx - 180, y0 - 6).stroke({ color: rim, width: 1, alpha: 0.12 });
+      arch.moveTo(cx + 214, y0).lineTo(cx + 180, y0 - 6).stroke({ color: rim, width: 1, alpha: 0.12 });
+    }
+    c.addChild(arch);
+
+    // (2b) 계단 — 성문으로 이어지는 층계(아래로 내려올수록 어둡고 옅다)
+    const stair = new PIXI.Graphics();
+    for (let i = 0; i < 6; i++) {
+      const y = 470 + i * 40;
+      const half = 168 + i * 26;
+      stair.poly([cx - half, y, cx + half, y, cx + half + 9, y + 7, cx - half - 9, y + 7])
+        .fill({ color: 0x02141f, alpha: 0.42 - i * 0.055 });
+      stair.moveTo(cx - half, y).lineTo(cx + half, y).stroke({ color: 0x7fe4ff, width: 1.4, alpha: 0.22 - i * 0.028 });
+      // 계단 옆 난간 기둥
+      if (i < 4) {
+        stair.rect(cx - half - 16, y - 16, 5, 30).fill({ color: 0x061c28, alpha: 0.55 });
+        stair.rect(cx + half + 11, y - 16, 5, 30).fill({ color: 0x061c28, alpha: 0.55 });
+      }
+    }
+    c.addChild(stair);
+
+    // (3) 무너진 기둥 — 좌·우 가장자리의 거대한 잔해
+    const ruin = new PIXI.Graphics();
+    ruin.poly([0, 0, 96, 0, 116, 74, 84, 138, 122, 236, 78, 318, 108, 430, 64, 470, 0, 470])
+      .fill({ color: stone, alpha: 0.9 });
+    ruin.moveTo(96, 0).lineTo(116, 74).lineTo(84, 138).lineTo(122, 236).lineTo(78, 318)
+      .lineTo(108, 430).lineTo(64, 470).stroke({ color: rim, width: 1.8, alpha: 0.20 });
+    ruin.poly([1280, 0, 1188, 0, 1168, 92, 1200, 166, 1160, 262, 1206, 352, 1174, 452, 1216, 470, 1280, 470])
+      .fill({ color: stone, alpha: 0.9 });
+    ruin.moveTo(1188, 0).lineTo(1168, 92).lineTo(1200, 166).lineTo(1160, 262).lineTo(1206, 352)
+      .lineTo(1174, 452).lineTo(1216, 470).stroke({ color: rim, width: 1.8, alpha: 0.20 });
+    c.addChild(ruin);
+
+    // (4) 봉인의 심장 — 아치 안쪽에서 맥동하는 빛 (성문의 빛이 여기서 시작된다)
+    const coreGlow = new PIXI.Sprite(G.Assets.tex.glow);
+    coreGlow.anchor.set(0.5);
+    coreGlow.x = cx; coreGlow.y = 276;
+    coreGlow.width = 520; coreGlow.height = 420;
+    coreGlow.tint = 0x4fd6ff;
+    coreGlow.alpha = 0.20;
+    coreGlow.blendMode = 'add';
+    c.addChild(coreGlow);
+    // 심장의 결정 — 아치 한가운데 박힌 봉인의 핵
+    const core = new PIXI.Graphics();
+    core.ellipse(cx, 268, 132, 44).stroke({ color: 0x9fe8ff, width: 1.4, alpha: 0.20 });
+    core.ellipse(cx, 268, 78, 26).stroke({ color: 0xd6fbff, width: 1.2, alpha: 0.26 });
+    core.poly([cx, 228, cx + 28, 268, cx, 308, cx - 28, 268]).fill({ color: 0x7fe4ff, alpha: 0.34 });
+    core.poly([cx, 241, cx + 15, 268, cx, 295, cx - 15, 268]).fill({ color: 0xeafeff, alpha: 0.62 });
+    c.addChild(core);
+    // 계단으로 내려오는 빛기둥 — 아치 꼭대기에서 발밑으로 퍼지는 빛 (그래픽 광원)
+    const shaft = new PIXI.Graphics();
+    shaft.poly([cx - 40, 150, cx + 40, 150, cx + 168, 470, cx - 168, 470])
+      .fill({ color: 0x7fe4ff, alpha: 0.055 });
+    shaft.poly([cx - 22, 168, cx + 22, 168, cx + 92, 470, cx - 92, 470])
+      .fill({ color: 0xa8f6ff, alpha: 0.05 });
+    c.addChild(shaft);
+
+    // (5) 바닥 봉인진 — 성채와 반대 방향으로 도는 청록 마법진
+    const runesC = new PIXI.Container();
+    runesC.position.set(580, 588);
+    const runes = new PIXI.Graphics();
+    runes.ellipse(0, 0, 340, 108).stroke({ color: 0x7fe4ff, width: 2.4, alpha: 0.28 });
+    runes.ellipse(0, 0, 254, 80).stroke({ color: 0xa8f6ff, width: 1.5, alpha: 0.20 });
+    runes.ellipse(0, 0, 150, 48).stroke({ color: 0x4fd6ff, width: 1.2, alpha: 0.16 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * G.TAU;
+      const x = Math.cos(a) * 340, y = Math.sin(a) * 108;
+      runes.poly([x, y - 8, x + 5, y, x, y + 8, x - 5, y]).fill({ color: 0xd6fbff, alpha: 0.32 });
+      const am = a + 0.19;
+      runes.moveTo(x, y).lineTo(Math.cos(am) * 254, Math.sin(am) * 80)
+        .stroke({ color: 0x7fe4ff, width: 1, alpha: 0.14 });
+      // 안쪽 삼각 표식
+      const r2 = 150, x2 = Math.cos(a + 0.2) * r2, y2 = Math.sin(a + 0.2) * 48;
+      runes.moveTo(0, 0).lineTo(x2, y2).stroke({ color: 0x4fd6ff, width: 1, alpha: 0.09 });
+    }
+    runesC.addChild(runes);
+    c.addChild(runesC);
+
+    // (6) 청록 안개 · 떠오르는 입자
+    const fogC = new PIXI.Container();
+    c.addChild(fogC);
+    const fogs = [];
+    for (let i = 0; i < 3; i++) {
+      const s = new PIXI.Sprite(G.Assets.tex.mist);
+      s.anchor.set(0.5);
+      s.width = 1520 + i * 190; s.height = 300 - i * 40;
+      s.x = 640 + i * 84; s.y = 528 + i * 44;
+      s.alpha = 0.15 - i * 0.038;
+      s.tint = i % 2 ? 0x4fd6ff : 0x9fe8ff;
+      s.blendMode = 'add';
+      fogC.addChild(s);
+      fogs.push({ s, ph: G.rand(G.TAU), sp: G.rand(0.12, 0.05), amp: G.rand(120, 46) });
+    }
+    const moteC = new PIXI.Container();
+    c.addChild(moteC);
+    const motes = [];
+    for (let i = 0; i < 30; i++) {
+      const s = new PIXI.Sprite(G.Assets.tex.soft);
+      s.anchor.set(0.5);
+      s.blendMode = 'add';
+      const sz = G.rand(8, 3);
+      s.width = sz; s.height = sz;
+      s.x = G.rand(1240, 40); s.y = G.rand(660, 40);
+      s.tint = G.chance(0.6) ? 0xd6fbff : 0x7fe4ff;
+      s.alpha = G.rand(0.58, 0.20);
+      moteC.addChild(s);
+      motes.push({ s, vy: G.rand(30, 9), vx: G.rand(11, -11), ph: G.rand(G.TAU) });
+    }
+
+    return { c, runesC, runes, fogs, motes, coreGlow };
+  }
+
   class Scene {
     constructor(app) {
       this.app = app;
@@ -513,7 +671,7 @@
       // 불티
       for (let i = 0; i < 40; i++) this._makeEmber(true);
 
-      // 스테이지별 공기 — 3스테이지(그림자 성채) 전용. 기본은 꺼 둔다.
+      // 스테이지별 공기 — 3스테이지(그림자 성채) · 4스테이지(성문 최심부) 전용. 기본은 꺼 둔다.
       const look = citadelLook();
       this.citadelC = look.c;
       this.citadelC.visible = false;
@@ -523,6 +681,19 @@
       this.lookMotes = look.motes;
       this.lookThroneGlow = look.throneGlow;
       this.lookLayer.addChild(this.citadelC);
+      const sanc = sanctumLook();
+      this.sanctumC = sanc.c;
+      this.sanctumC.visible = false;
+      this.lookLayer.addChild(this.sanctumC);
+      // 켜진 레이어만 update 에서 움직이도록 한 표로 묶는다 (Step 17)
+      this.lookAnims = [
+        { key: 'citadel', c: this.citadelC, runesC: this.lookRunesC, runes: this.lookRunes,
+          fogs: this.lookFogs, motes: this.lookMotes, glow: this.lookThroneGlow,
+          glowBase: 0.14, spin: null },
+        { key: 'sanctum', c: this.sanctumC, runesC: sanc.runesC, runes: sanc.runes,
+          fogs: sanc.fogs, motes: sanc.motes, glow: sanc.coreGlow,
+          glowBase: 0.22, spin: -0.06 },
+      ];
       this.stageLook = 'gate';
       this.warmBase = 0.16;
     }
@@ -534,20 +705,22 @@
       const key = (stage && (stage.look || stage.key)) || 'gate';
       this.stageLook = key;
       const cit = key === 'citadel';
+      const sanc = key === 'sanctum';
       if (this.bg) this.bg.tint = (stage && stage.bgTint != null) ? stage.bgTint : 0xffffff;
       if (this.citadelC) this.citadelC.visible = cit;
+      if (this.sanctumC) this.sanctumC.visible = sanc;
       if (this.warmGlow) {
-        this.warmGlow.tint = cit ? 0x8a5cff : 0xff9a5a;
-        this.warmBase = cit ? 0.22 : 0.16;
+        this.warmGlow.tint = sanc ? 0x4fd6ff : (cit ? 0x8a5cff : 0xff9a5a);
+        this.warmBase = sanc ? 0.24 : (cit ? 0.22 : 0.16);
       }
       if (this.floorGlow) {
-        this.floorGlow.tint = cit ? 0x7d5cff : 0x5a86d8;
-        this.floorGlow.alpha = cit ? 0.20 : 0.16;
+        this.floorGlow.tint = sanc ? 0x38b8ff : (cit ? 0x7d5cff : 0x5a86d8);
+        this.floorGlow.alpha = sanc ? 0.22 : (cit ? 0.20 : 0.16);
       }
-      if (this.beamList) this.beamList.forEach((b) => { b.s.tint = cit ? 0xb49cff : 0xffe0b8; });
-      if (this.sheen) this.sheen.tint = cit ? 0xb9a6ff : 0xffffff;
-      if (this.ringG) this.ringG.tint = cit ? 0xd6c4ff : 0xffffff;
-      if (this.fogA) this.fogA.tint = cit ? 0xa88cff : 0x9fb6e8;
+      if (this.beamList) this.beamList.forEach((b) => { b.s.tint = sanc ? 0x9fe8ff : (cit ? 0xb49cff : 0xffe0b8); });
+      if (this.sheen) this.sheen.tint = sanc ? 0xbff4ff : (cit ? 0xb9a6ff : 0xffffff);
+      if (this.ringG) this.ringG.tint = sanc ? 0xc8f6ff : (cit ? 0xd6c4ff : 0xffffff);
+      if (this.fogA) this.fogA.tint = sanc ? 0x7fd0e8 : (cit ? 0xa88cff : 0x9fb6e8);
       return key;
     }
 
@@ -777,25 +950,28 @@
         if (m.s.x > 1320) m.s.x = -40;
       }
 
-      // 3스테이지 성채 — 봉인진이 천천히 돌고, 자줏빛 안개·입자가 흐른다
-      if (this.citadelC && this.citadelC.visible) {
-        if (this.lookRunesC) {
-          this.lookRunesC.rotation = Math.sin(t * 0.10) * 0.04;
-          if (this.lookRunes) this.lookRunes.alpha = 0.72 + Math.sin(t * 0.9) * 0.2;
+      // 스테이지별 공기 — 켜진 레이어만 움직인다
+      // (3스테이지 성채: 봉인진이 천천히 흔들리고 자줏빛 안개·입자가 흐른다 /
+      //  4스테이지 최심부: 봉인진이 반대로 돌고 청록 안개·입자가 떠오르며 심장이 맥동한다)
+      (this.lookAnims || []).forEach((L) => {
+        if (!L.c || !L.c.visible) return;
+        if (L.runesC) {
+          L.runesC.rotation = L.spin ? t * L.spin : Math.sin(t * 0.10) * 0.04;
+          if (L.runes) L.runes.alpha = 0.72 + Math.sin(t * 0.9) * 0.2;
         }
-        this.lookFogs.forEach((f, i) => {
+        L.fogs.forEach((f, i) => {
           f.s.x = 640 + i * 90 + Math.sin(t * f.sp + f.ph) * f.amp;
           f.s.alpha = (0.15 - i * 0.038) * (0.78 + 0.22 * Math.sin(t * 0.45 + f.ph));
         });
-        this.lookMotes.forEach((m) => {
+        L.motes.forEach((m) => {
           m.s.y -= m.vy * dt;
           m.s.x += (m.vx + Math.sin(t * 0.9 + m.ph) * 10) * dt;
           if (m.s.y < 20) { m.s.y = 660; m.s.x = G.rand(1240, 40); }
           if (m.s.x < 20) m.s.x = 1250;
           if (m.s.x > 1250) m.s.x = 20;
         });
-        if (this.lookThroneGlow) this.lookThroneGlow.alpha = 0.14 + Math.sin(t * 0.8 + 1) * 0.045;
-      }
+        if (L.glow) L.glow.alpha = L.glowBase + Math.sin(t * 0.8 + 1) * 0.045;
+      });
 
       // 불티
       for (let i = this.embers.length - 1; i >= 0; i--) {

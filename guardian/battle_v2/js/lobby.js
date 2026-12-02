@@ -62,13 +62,22 @@
   /* ---------------------------------------------------------------- 배치
      가로(1280×720)는 지금까지 그대로. 세로는 화면 픽셀 기준으로 다시 짠다 (Step 9-1). */
   function layoutLandscape() {
+    // 스테이지 카드는 개수에 맞춰 폭을 나눈다 — 4장이 되어도 사운드 버튼(1148)을 넘지 않게 (Step 17)
+    const nStage = Math.max(1, (G.STAGES || [1]).length);
+    const gap = 10;
+    const right = 1136;                 // 사운드 버튼 앞 여유
+    let sx0 = 424, sw = 224;
+    if (sx0 + nStage * sw + (nStage - 1) * gap > right) {
+      sx0 = Math.max(346, right - (nStage * 190 + (nStage - 1) * gap));
+      sw = Math.floor((right - sx0 - gap * (nStage - 1)) / nStage);
+    }
     return {
       mode: 'landscape',
       V: { w: 1280, h: 720 },
       headerH: 56,
       sound: { x: 1148, y: 11, w: 110, h: 38 },
-      // 스테이지 카드 3장 (Step 9-3) — 1280 폭에서 겹치지 않게 폭·간격을 다시 잡았다
-      stageSel: { x0: 424, y: 9, w: 224, h: 38, gap: 10, compact: false },
+      // 스테이지 카드 (Step 9-3 3장 → Step 17 4장) — 폭·간격은 위에서 계산한다
+      stageSel: { x0: sx0, y: 9, w: sw, h: 38, gap, compact: sw < 150, mid: sw < 188 },
       infoX: 20,
       infoW: 390,
       support: { x: 20, y: 60, w: 390, h: 252 },
@@ -132,7 +141,7 @@
       V: { w, h },
       headerH: px(52),
       sound: { x: w - m - 92, y: 8, w: 92, h: px(32) },
-      stageSel: { x0: m, y: pillsY, w: stageCardW, h: pillsH, gap: 6, compact: stageCardW < 150 },
+      stageSel: { x0: m, y: pillsY, w: stageCardW, h: pillsH, gap: 6, compact: stageCardW < 150, mid: false },
       infoX: m,
       infoW: W1,
       support: { x: m, y: padY, w: W1, h: panelH },
@@ -283,6 +292,7 @@
       this.stageSelC = c;
       this.root.addChild(c);
       const compact = !!P.stageSel.compact;
+      const mid = !compact && !!P.stageSel.mid;      // 폭이 좀 좁은 4장 카드 — 영문·풀네임 대신 짧은 이름
       this.stageCompact = compact;
       this.stagePills = G.STAGES.map((st, i) => {
         const S = {
@@ -296,22 +306,24 @@
         const badge = compact
           ? { x: S.x + 5, y: S.y + 6, w: 20, h: S.h - 12 }
           : { x: S.x + 9, y: S.y + 7, w: 23, h: 24 };
-        const num = new PIXI.Text({ text: String(st.order), style: G.style({ fontSize: compact ? 11 : 14, fontWeight: '900', fill: 0x1a1206 }) });
+        const num = new PIXI.Text({ text: String(st.order), style: G.style({ fontSize: compact ? (P.stageSel.w < 88 ? 10 : 11) : 14, fontWeight: '900', fill: 0x1a1206 }) });
         num.anchor.set(0.5);
         num.x = badge.x + badge.w / 2; num.y = badge.y + badge.h / 2;
         c.addChild(num);
 
         const nameX = badge.x + badge.w + (compact ? 5 : 6);
         const nm = new PIXI.Text({
-          text: compact ? st.short : st.name,
-          style: G.style({ fontSize: compact ? 11.5 : 14, fontWeight: '900', fill: 0xeaf4ff, letterSpacing: compact ? 0.2 : 0.8 }),
+          text: (compact || mid) ? st.short : st.name,
+          style: G.style({ fontSize: compact ? (P.stageSel.w < 88 ? 10.5 : 11.5) : (mid ? 13 : 14),
+            fontWeight: '900', fill: 0xeaf4ff, letterSpacing: compact ? 0.2 : 0.8 }),
         });
-        nm.x = nameX; nm.y = compact ? S.y + (S.h - 15) / 2 : S.y + 5;
+        nm.x = nameX;
+        nm.y = compact ? S.y + (S.h - 15) / 2 : (mid ? S.y + (S.h - 17) / 2 : S.y + 5);
         c.addChild(nm);
 
         const en = new PIXI.Text({ text: st.en, style: G.style({ fontSize: 8.5, fill: 0x8fb0cc, letterSpacing: 1.1 }) });
         en.x = nameX + (compact ? 0 : 1); en.y = S.y + 23;
-        en.visible = !compact;
+        en.visible = !compact && !mid;
         c.addChild(en);
 
         const zone = new PIXI.Text({ text: st.zones.length + '구역', style: G.style({ fontSize: 11, fontWeight: '800', fill: 0x8fb0cc }) });
@@ -354,8 +366,9 @@
         const r = mix(0xa8, (t >> 16) & 255), gg = mix(0xb6, (t >> 8) & 255), b = mix(0xcc, t & 255);
         this.bgSpr.tint = (r << 16) | (gg << 8) | b;
         const cit = (st.look || st.key) === 'citadel';
-        if (this.beam) this.beam.tint = cit ? 0xc9a8ff : 0xffe6bd;
-        if (this.warmGlow) this.warmGlow.tint = cit ? 0x8a5cff : 0xffcf8f;
+        const sanc = (st.look || st.key) === 'sanctum';
+        if (this.beam) this.beam.tint = sanc ? 0x9fe8ff : (cit ? 0xc9a8ff : 0xffe6bd);
+        if (this.warmGlow) this.warmGlow.tint = sanc ? 0x4fd6ff : (cit ? 0x8a5cff : 0xffcf8f);
       }
     }
 

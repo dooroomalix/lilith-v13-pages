@@ -1,4 +1,4 @@
-/* stages.js : 스테이지 · 구역 · 보스 페이즈 정의 (Step 4-3 → Step 9-3, v5.11.0-build510)
+/* stages.js : 스테이지 · 구역 · 보스 페이즈 정의 (Step 4-3 → Step 17, v5.16.0-build560)
  *
  * 성문 앞 전장을 **구역(zone)** 으로 나눠 횡스크롤 웨이브를 이어 붙인다.
  *   1구역 척후대 돌파  →  2구역 정예 웨이브  →  보스 아르카논 결전
@@ -6,6 +6,12 @@
  * 3스테이지(Step 9-3)는 같은 성문 전장을 '그림자 성채'로 옮긴 심층전이다.
  *   배경 tint·전용 오버레이(look: 'citadel')로 자줏빛 어둠을 깔고, 웨이브·보스
  *   체력·제한 시간·보상을 한 단계 더 올린다. 조작·판정 체계는 그대로다.
+ *
+ * 4스테이지(Step 17)는 성문의 가장 안쪽 '성문 최심부'다. 성채 아래로 이어지는
+ *   심연의 계단을 내려가 마지막 봉인이 맥동하는 심장부에서 아르카논의 심연 형상과
+ *   맞선다. 전용 오버레이(look: 'sanctum')는 3스테이지의 자줏빛과 구분되는
+ *   청록빛 심연(차가운 빛의 성문·봉인진)으로 깔린다. 적 30기 · 정예 17기 ·
+ *   웨이브 누적 체력 22,380 · 보스 50,000 — 3스테이지보다 한 단계 더 무겁다.
  *
  * 설계 원칙
  *  - 스테이지 1(기본)의 웨이브 표는 v5.5.0 까지 쓰던 값 그대로다
@@ -130,6 +136,43 @@
         },
       ],
     },
+    {
+      key: 'sanctum',
+      order: 4,
+      name: '성문 최심부',
+      short: '최심부',
+      en: 'INNER SANCTUM',
+      tag: '성문의 심장 — 마지막 봉인이 여기서 맥동한다',
+      area: '심연의 계단',
+      bossArea: '봉인의 심장부',
+      bossName: '그림자 군주 아르카논 · 심연',
+      bossTitle: '아르카논 · 심연의 형상',
+      bossHp: 50000,
+      timeLimit: 94,
+      bossTime: 270,
+      bgTint: 0x86e8ff,            // 차가운 심연빛 — 성채의 자줏빛과 구분되는 최심부의 공기
+      accent: 0xa8f6ff,
+      look: 'sanctum',
+      reward: { name: '심연의 성문 인장', count: 4 },
+      zones: [
+        {
+          name: '1구역 · 심연의 계단',
+          short: '1구역',
+          waves: [
+            { count: 8, hp: 660, atk: 35, elite: 4 },
+            { count: 8, hp: 720, atk: 37, elite: 5, dual: true },
+          ],
+        },
+        {
+          name: '2구역 · 봉인의 심장',
+          short: '2구역',
+          waves: [
+            { count: 7, hp: 780, atk: 40, elite: 4 },
+            { count: 7, hp: 840, atk: 43, elite: 4, dual: true },
+          ],
+        },
+      ],
+    },
   ];
 
   /* 스테이지 하나를 전투가 쓰는 평평한 웨이브 목록 + 구역 경계로 펼친다.
@@ -200,7 +243,8 @@
     built.waves.forEach((w) => { enemies += w.count; hp += w.hp * w.count; elite += w.elite; });
     return {
       key: st.key, order: st.order, zones: built.zones.length, waves: built.waves.length,
-      enemies, hp, elite, bossHp: st.bossHp, bossTime: st.bossTime, timeLimit: st.timeLimit,
+      enemies, hp, elite, eliteRatio: enemies ? +(elite / enemies).toFixed(4) : 0,
+      bossHp: st.bossHp, bossTime: st.bossTime, timeLimit: st.timeLimit,
       reward: st.reward || null,
     };
   };

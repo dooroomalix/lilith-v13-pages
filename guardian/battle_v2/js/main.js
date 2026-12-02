@@ -436,6 +436,9 @@
         look: game.scene ? game.scene.stageLook : null,
         bgTint: game.scene && game.scene.bg ? game.scene.bg.tint : null,
         citadel: !!(game.scene && game.scene.citadelC && game.scene.citadelC.visible),
+        sanctum: !!(game.scene && game.scene.sanctumC && game.scene.sanctumC.visible),
+        looks: game.scene && game.scene.lookAnims
+          ? game.scene.lookAnims.reduce((o, L) => { o[L.key] = !!(L.c && L.c.visible); return o; }, {}) : null,
         warmTint: game.scene && game.scene.warmGlow ? game.scene.warmGlow.tint : null,
         ringTint: game.scene && game.scene.ringG ? game.scene.ringG.tint : null,
         floorTint: game.scene && game.scene.floorGlow ? game.scene.floorGlow.tint : null,
