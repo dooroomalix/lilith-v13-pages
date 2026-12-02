@@ -33,6 +33,15 @@
 - 회귀: Step 18 66/66 · Step 17 104/104 · Step 16 46/46 · Step 15 78/78 (기대 버전만 v5.18.0-build580 · r=32로 정렬해 재실행).
 - `node --check` 14/14 OK. 콘솔·페이지·HTTP·`window.__errors` 0, 타 게임명 0.
 
+### 4. 배포·라이브 실측
+- 커밋 **`e2c0298`**(부모 `9661ca5`) — `guardian/battle_v2/` **8파일 +414/−49**
+  (`index.html`·`README.md`·`js/{util,stages,battle,hud,lobby,main}.js`), 다른 경로 변경 0건.
+  Pages run **`46825647569` success**.
+- 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` = `v5.18.0-build580`
+  **77/77 ALL PASS**(가로 46 · 세로 28 · 증빙 3), 콘솔·페이지·HTTP·`window.__errors` 0.
+- 증빙 `evidence/workflow_step19_qa.png`(13컷) · `workflow_step19_live.png` · `workflow_step19_live/*.png`.
+- 인계 `qa_handover/util_js_build580.js`(SHA256 `011f5ea1…`).
+
 ## Step 18 — 4스테이지 보스 패턴·컷인·엔딩 연출 (v5.17.0-build570, 2026-12-02)
 
 ### 1. 4스테이지 전용 3페이즈 (`js/stages.js` `G.SANCTUM_PHASES`)
