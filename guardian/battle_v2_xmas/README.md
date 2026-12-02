@@ -1,4 +1,4 @@
-# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.6-build106 (Step 21 전수 회귀·최적화·번들 다이어트 — 미참조 중복 오디오 2.85MB 제거, 첫 로딩·재출격 안정성 계측, 검증 스위트 기대 버전 일괄 정렬. 아래 XMAS-2.7.5 Step 20 세계관·직함 정합)
+# 메리 크리스마스! 성문을 지켜라 · XMAS-2.7.7-build107 (Step 22 최종 공식 릴리즈 — 라이브 종단 실측 54/54, 등불·노엘 3페이즈·각성·광폭화·세로 전투 전 구간 통과. 아래 XMAS-2.7.6 Step 21 번들 다이어트)
 
 《마지막 성문의 수호자》 크리스마스 외전의 **5차 플레이 가능 빌드**입니다.
 본편 `projects/guardian/battle_v2_sd/`(v5.13.2-build532)를 **읽기만 하고 복사해 온 독립 프로젝트**이며,
@@ -6,9 +6,18 @@
 
 - 실행: `index.html` (로컬 HTTP 서버로 열 것 — `python3 -m http.server`)
 - 라이브: <https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2_xmas/>
-- 스크립트 버전: `XMAS-2.7.6-build106` (= `G.VERSION`·`X.VERSION`·`index.html` 쿼리 17개 `?v=XMAS-2.7.6-build106&r=15`, `<title>`도 동일)
+- 스크립트 버전: `XMAS-2.7.7-build107` (= `G.VERSION`·`X.VERSION`·`index.html` 쿼리 17개 `?v=XMAS-2.7.7-build107&r=16`, `<title>`·`<meta>`도 동일)
 - 코드: `js/` 16개 파일(본편 10개 + `xmas.js` + `lanterns.js` + `chars.js` + `rig.js` + `lobby.js` + `ending.js`), 엔진 PixiJS v8
 - 무대: 눈 내리는 성문 광장 · 크리스마스트리 · 푸른/노란 등불
+
+
+## XMAS-2.7.7-build107 — Step 22 최종 공식 배포 · 라이브 종단 실측 (2026-12-02)
+
+- **최종 표기 정합**: `G.VERSION`·`X.VERSION`·`<title>`·`<meta description>`·쿼리 17개 전부 `XMAS-2.7.7-build107`(쿼리 `r=16`), 에셋 토큰 `axmas2.7.3` 유지(이미지 자산 무변경). 본편 `v5.21.0-build610`과 같은 커밋으로 배포.
+- **공개 트리 감사**: 개발용 파일(`rigstage.html`·`XMAS_BUILD_NOTES.md`·`tools_*`·`*_raw.png`·`_seg`) 0, 미참조·중복 0, **180파일 21.07MB**, `node --check` 16/16, 타사 게임명·디버그 표기 0(63파일 문자열 전수).
+- **종단 실측** (`verify_workflow_step22.py` C·D — 라이브): 타이틀 → 로비(스킨 3종) → **출격 버튼 클릭** → 전투 진입 → **등불 4/4 점등 → 전소 시 한기(받는 피해 ×1.35) → 1개 재점화로 해제 → 전체 재점화** → **노엘 본전 P1→P2→P3 → 각성(HP 20,000 → 80,000) → 광폭화(자해 4.5% · 공속 ×3)** → 결과판(victory · 버튼 2) → 재도전(등불 4/4) → **세로 390×844 전투**. 콘솔·페이지·`window.__errors` 0, HTTP 4xx/실패 0.
+- **배포**: 커밋 **`b78ac23`**(부모 `3178158`) — 외전 3파일(`index.html`·`js/util.js`·`js/xmas.js`), Pages run **`46875958065` success**. 라이브 첫 로딩 2.0s · 71요청 · 전송 정상, 삭제한 중복 오디오 URL 404.
+- **바로 위 수호자 게이트 회귀(로컬)**: `verify_workflow_step21.py` **51/51**(새 빌드 기준).
 
 ## XMAS-2.7.6-build106 — Step 21 전수 회귀·최적화·번들 다이어트 (2026-12-02)
 
