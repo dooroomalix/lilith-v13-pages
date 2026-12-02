@@ -37,6 +37,7 @@
 - 커밋 **`e2c0298`**(부모 `9661ca5`) — `guardian/battle_v2/` **8파일 +414/−49**
   (`index.html`·`README.md`·`js/{util,stages,battle,hud,lobby,main}.js`), 다른 경로 변경 0건.
   Pages run **`46825647569` success**.
+- 보정 커밋 **`c0caa6d`** — 로비 출격 버튼 y566(종전 자리) 유지·출전 요약 줄 간격 정리. Pages run **`46828668703` success**.
 - 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` = `v5.18.0-build580`
   **77/77 ALL PASS**(가로 46 · 세로 28 · 증빙 3), 콘솔·페이지·HTTP·`window.__errors` 0.
 - 증빙 `evidence/workflow_step19_qa.png`(13컷) · `workflow_step19_live.png` · `workflow_step19_live/*.png`.
