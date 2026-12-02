@@ -1,4 +1,4 @@
-/* stages.js : 스테이지 · 구역 · 보스 페이즈 정의 (Step 4-3 → Step 17, v5.16.0-build560)
+/* stages.js : 스테이지 · 구역 · 보스 페이즈 정의 (Step 4-3 → Step 18, v5.17.0-build570)
  *
  * 성문 앞 전장을 **구역(zone)** 으로 나눠 횡스크롤 웨이브를 이어 붙인다.
  *   1구역 척후대 돌파  →  2구역 정예 웨이브  →  보스 아르카논 결전
@@ -12,6 +12,14 @@
  *   맞선다. 전용 오버레이(look: 'sanctum')는 3스테이지의 자줏빛과 구분되는
  *   청록빛 심연(차가운 빛의 성문·봉인진)으로 깔린다. 적 30기 · 정예 17기 ·
  *   웨이브 누적 체력 22,380 · 보스 50,000 — 3스테이지보다 한 단계 더 무겁다.
+ *
+ * Step 18 — 4스테이지 보스만 3페이즈 전용 표(SANCTUM_PHASES)를 쓴다.
+ *   공통 표(P1/P2 · 6패턴)에 더해 청록 심연 전용 예고 패턴 세 가지를 얹는다.
+ *     · rift(심연 균열)  : 바닥을 가로지르는 균열 세 곳이 0.4초 간격으로 갈라진다 → 깊이(W/S)로 비켜선다
+ *     · seal(연쇄 봉인 파동): 보스를 중심으로 고리 두 개가 차례로 퍼진다 → 점프(↑/Space)로 넘는다
+ *     · lane(봉인 사선)   : 내가 서 있는 깊이 줄 전체가 봉인된다 → 다른 줄(W/S)로 옮기거나 점프
+ *   세 패턴 모두 예고가 1.3~1.9초라 보고 피할 수 있고, 오토도 같은 표를 읽어 회피한다.
+ *   1~3스테이지는 종전 공통 표를 그대로 써서 손대지 않는다.
  *
  * 설계 원칙
  *  - 스테이지 1(기본)의 웨이브 표는 v5.5.0 까지 쓰던 값 그대로다
@@ -154,6 +162,19 @@
       accent: 0xa8f6ff,
       look: 'sanctum',
       reward: { name: '심연의 성문 인장', count: 4 },
+      bossPhases: null,            // 아래 SANCTUM_PHASES — 정의 뒤에서 붙인다
+      ending: {
+        key: 'sanctum-clear',
+        stamp: '최종 클리어 · 성문의 수호자',
+        title: 'EPILOGUE · 성문은 다시 빛나고',
+        sub: '4스테이지 · 성문 최심부',
+        footer: '성문 최심부의 봉인이 다시 맥동합니다 · 대기실로 돌아가 동료를 만나세요',
+        lines: [
+          { who: '아르카논', text: '…이게 내 끝인가. 성문은, 끝내 무너지지 않는군.' },
+          { who: '카엘', text: '무너뜨리려면 내 검부터 넘어야 해. 이번엔 넘지 못했잖아.' },
+          { who: '리아', text: '카엘, 끝났어. 문도, 우리도 무사해. 이제 돌아가자.' },
+        ],
+      },
       zones: [
         {
           name: '1구역 · 심연의 계단',
@@ -221,14 +242,63 @@
     },
   ];
 
-  /* HP 비율 → 페이즈 번호 */
-  G.bossPhaseAt = function (ratio) {
+  /* ---- 4스테이지(성문 최심부) 전용 3페이즈 (Step 18) ----------------------
+   * 공통 표와 같은 형식이라 전투·HUD·검증이 같은 방식으로 읽는다.
+   *   · P1 100~57% : 심연 균열(rift)이 처음 등장하는 견제 구간
+   *   · P2  56~23% : 봉인 파동(seal)·봉인 사선(lane)이 더해지고 간격이 조여든다
+   *   · P3  22~ 0% : 심연이 완전히 열린 최후 구간 — 예고는 그대로 두고 연격·소환만 늘린다
+   * 피해는 1.0 → 1.08 → 1.14, 예고는 1.0 → 0.94 → 0.90 배까지만 줄인다(즉사 방지).
+   * 보스 체력 50,000 기준 한 페이즈가 15~30초 남짓이라 세 번의 전환을 다 볼 수 있다.
+   * ---------------------------------------------------------------------- */
+  const SANCTUM_PHASES = [
+    {
+      key: 'P1', label: '1페이즈', min: 0.57,
+      atk: [2.15, 1.50], tele: 1.0, dmg: 1.0, radius: 1.0,
+      pool: ['slam', 'rift', 'line', 'lane', 'multi'], adds: 2, chain: 0,
+      cut: null, aura: 0x2fe0ff,
+    },
+    {
+      key: 'P2', label: '2페이즈', min: 0.23,
+      atk: [1.80, 1.18], tele: 0.94, dmg: 1.08, radius: 1.04,
+      pool: ['rift', 'seal', 'lane', 'slam', 'multi', 'combo', 'perfect', 'summon'], adds: 3, chain: 0.22,
+      cut: {
+        move: '2페이즈 · 심연 개안',
+        en: 'PHASE 2',
+        tone: 'abyss',
+        line: '성문을 지킨다고? 좋아. 네가 뭘 지키고 있는지, 직접 보여 주지.',
+      },
+      aura: 0x35e8ff,
+    },
+    {
+      key: 'P3', label: '3페이즈', min: 0.0,
+      atk: [1.50, 0.98], tele: 0.90, dmg: 1.14, radius: 1.08,
+      pool: ['rift', 'seal', 'lane', 'multi', 'combo', 'perfect', 'summon'], adds: 4, chain: 0.30,
+      cut: {
+        move: '3페이즈 · 최후의 봉인',
+        en: 'PHASE 3',
+        tone: 'abyss',
+        line: '더는 물러서지 않는다. 이 심연에 삼켜져도, 이 문은 내가 닫는다.',
+      },
+      aura: 0x7df6ff,
+    },
+  ];
+
+  /* 스테이지에 전용 페이즈 표가 있으면 그것을, 없으면 공통 표를 쓴다 */
+  G.bossPhasesFor = function (stage) {
+    return (stage && stage.bossPhases) || BOSS_PHASES;
+  };
+
+  /* HP 비율 → 페이즈 번호 (phases 를 주면 그 표 기준) */
+  G.bossPhaseAt = function (ratio, phases) {
+    const P = phases || BOSS_PHASES;
     let idx = 0;
-    for (let i = 1; i < BOSS_PHASES.length; i++) if (ratio < BOSS_PHASES[i - 1].min) idx = i;
+    for (let i = 1; i < P.length; i++) if (ratio < P[i - 1].min) idx = i;
     return idx;
   };
 
   G.BOSS_PHASES = BOSS_PHASES;
+  G.SANCTUM_PHASES = SANCTUM_PHASES;
+  STAGES[3].bossPhases = SANCTUM_PHASES;
 
   G.stageByKey = function (key) {
     for (let i = 0; i < STAGES.length; i++) if (STAGES[i].key === key) return STAGES[i];

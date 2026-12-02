@@ -1072,6 +1072,30 @@
   }
 
   /* ============================ 보스 ============================ */
+  /* 보스 패턴 표 (Step 18에서 4스테이지 전용 3종 추가)
+   *   tele   : 예고 시간(초) — 페이즈 표의 tele 배율이 곱해진다
+   *   color  : 예고판·충격 색         dmg : 기준 피해(페이즈 dmg 배율)
+   *   radius : 타원 장판·고리·사선의 기준 반경
+   *   shape  : ellipse(타원 장판) · line(직선 돌진) · ring(고리 파동) · lane(깊이 줄 봉인)
+   *   stagger/gap : 여러 개가 시차를 두고 터지는 패턴(rift)의 개수·간격
+   *   band   : 고리·사선이 실제로 아픈 두께
+   * Step 18 신규
+   *   rift : 바닥을 가로지르는 심연 균열 세 곳 — 0.4초 간격으로 갈라진다(깊이 이동·점프로 회피)
+   *   seal : 보스를 중심으로 고리 두 개가 0.6초 간격으로 퍼진다(점프로 넘는다)
+   *   lane : 내가 서 있는 깊이 줄 전체가 봉인된다(다른 줄로 옮기거나 점프)
+   */
+  const PATTERN = {
+    slam: { tele: 1.1, color: 0xff3355, dmg: 50, radius: 230, shape: 'ellipse' },
+    line: { tele: 0.9, color: 0xff3355, dmg: 46, radius: 120, shape: 'line' },
+    multi: { tele: 1.5, color: 0xff3355, dmg: 32, radius: 140, shape: 'ellipse' },
+    combo: { tele: 0.95, color: 0xffcc33, dmg: 34, radius: 230, shape: 'ellipse' },
+    perfect: { tele: 1.5, color: 0xffffff, dmg: 105, radius: 230, shape: 'ellipse' },
+    summon: { tele: 1.15, color: 0xa855f7, dmg: 0, radius: 0, shape: 'none' },
+    rift: { tele: 1.70, color: 0x4fd6ff, dmg: 38, radius: 152, shape: 'ellipse', stagger: 3, gap: 0.40 },
+    seal: { tele: 1.75, color: 0x5fe0ff, dmg: 44, radius: 250, shape: 'ring', band: 74, waves: [0.44, 0.78], dur: 0.14, grow: 1.65 },
+    lane: { tele: 1.32, color: 0x38b8ff, dmg: 42, radius: 78, shape: 'lane' },
+  };
+
   class Boss extends Unit {
     constructor(game, opts = {}) {
       super(game);
@@ -1097,12 +1121,17 @@
       this.flashT = 0;
       this.defDown = 0;
       this.defSpr = null;
-      /* Step 9-2: 아르카논 2페이즈 — HP 구간(P1 100~51% · P2 50~0%)에 따라 표를 갈아 끼운다 */
+      /* Step 9-2: 아르카논 2페이즈 — HP 구간(P1 100~51% · P2 50~0%)에 따라 표를 갈아 끼운다
+         Step 18: 4스테이지(성문 최심부)는 전용 3페이즈 표를 쓴다(G.bossPhasesFor). */
+      this.phases = (G.bossPhasesFor ? G.bossPhasesFor(game.stage) : G.BOSS_PHASES) || [];
       this.phaseIdx = 0;
-      this.phaseCfg = G.BOSS_PHASES ? G.BOSS_PHASES[0] : null;
+      this.phaseCfg = this.phases[0] || null;
       this.phaseKey = this.phaseCfg ? this.phaseCfg.key : 'P1';
       this.phaseLock = 0;       // 전환 직후 공격을 멈추는 시간(초)
       this.atkLog = [];         // 검증용: 공격별 페이즈·예고·피해 기록
+      this.ringLog = [];        // 검증용: 고리·사선 파동 판정 기록 (Step 18)
+      this.burstLog = [];       // 검증용: 시차 장판(균열) 폭발 기록 (Step 18)
+      this.patternCount = {};   // 검증용: 패턴별 시전 횟수 누적 (로그가 밀려도 남는다)
 
       this.addHalo(0xff5a3c, 620, 0.16);
       this.addShadow(370, 0.56, 0xff7a8a);
@@ -1210,13 +1239,13 @@
       else this._checkPhase();
     }
 
-    /* HP 구간을 넘었으면 페이즈를 올리고 연출을 요청한다 (Step 9-2) */
+    /* HP 구간을 넘었으면 페이즈를 올리고 연출을 요청한다 (Step 9-2 / 전용 표 Step 18) */
     _checkPhase() {
-      if (!G.BOSS_PHASES || !this.alive || this.dying) return;
-      const idx = G.bossPhaseAt(this.hp / this.hpMax);
+      if (!this.phases || !this.phases.length || !this.alive || this.dying) return;
+      const idx = G.bossPhaseAt(this.hp / this.hpMax, this.phases);
       if (idx <= this.phaseIdx) return;
       this.phaseIdx = idx;
-      this.phaseCfg = G.BOSS_PHASES[idx];
+      this.phaseCfg = this.phases[idx];
       this.phaseKey = this.phaseCfg.key;
       // 전환 순간 1.7초 멈춘다 — 컷인·자막을 보는 동안 장판이 먼저 깔리지 않는다
       this.phaseLock = 1.7;
@@ -1230,8 +1259,9 @@
       this.teleTargets = null;
       this.cfg = null;
       // 2페이즈는 오라가 검붉게 타오른다 — 강화를 눈으로도 알린다
-      if (this.aura) { this.aura.tint = 0xff1030; this.aura.alpha = 0.26; }
-      if (this.rim) this.rim.tint = 0xff5a4a;
+      // (4스테이지 전용 표는 페이즈마다 심연빛(aura)이 조금씩 밝아진다)
+      if (this.aura) { this.aura.tint = this.phaseCfg.aura || 0xff1030; this.aura.alpha = 0.26; }
+      if (this.rim) this.rim.tint = this.phaseCfg.aura ? 0x7fe8ff : 0xff5a4a;
       if (this.game.onBossPhaseTransition) this.game.onBossPhaseTransition(this, idx);
     }
 
@@ -1250,20 +1280,50 @@
       const left = this.cfg.tele - this.stateT;
       const blink = left < 0.22 && Math.floor(left * 26) % 2 === 0;
       const base = blink ? 0xfff0f0 : color;
+      /* 바탕색도 예고 색의 계열을 따라간다 — 심연(청록) 패턴이 붉은 바탕 위에 얹혀 보이지 않게 */
+      const dark = ((this.cfg.color & 0xff) > ((this.cfg.color >> 16) & 0xff)) ? 0x03141c : 0x3d0006;
+      const deep = ((this.cfg.color & 0xff) > ((this.cfg.color >> 16) & 0xff)) ? 0x062734 : 0x3d0006;
       const targets = this.teleTargets || [this.teleTarget];
+      const staggered = (this.kind === 'multi' || this.kind === 'rift' || this.kind === 'seal');
       for (const q of targets) {
         if (!q) continue;
-        const p = this.kind === 'multi'
-          ? G.clamp((this.stateT - q.at) / q.dur, 0, 1)
+        const p = staggered && q.at !== undefined
+          ? G.clamp((this.stateT - q.at) / Math.max(0.12, q.dur || 0.3), 0, 1)
           : G.clamp(this.stateT / this.cfg.tele, 0, 1);
-        if (this.kind === 'line') {
+        if (q.lane) {
+          /* 봉인 사선 — 화면 폭 전체의 깊이 줄이 잠긴다 */
+          const x0 = 140, x1 = 1140, hh = q.half;
+          g.rect(x0, q.y - hh, x1 - x0, hh * 2).fill({ color: 0x04141f, alpha: 0.62 });
+          g.rect(x0, q.y - hh, x1 - x0, hh * 2).fill({ color: base, alpha: 0.24 + 0.30 * p });
+          g.rect(x0, q.y - hh * p, x1 - x0, hh * 2 * p).fill({ color: 0xffffff, alpha: 0.04 + 0.12 * p });
+          g.moveTo(x0, q.y - hh).lineTo(x1, q.y - hh).stroke({ color: base, width: 4.5, alpha: 0.95 });
+          g.moveTo(x0, q.y + hh).lineTo(x1, q.y + hh).stroke({ color: base, width: 4.5, alpha: 0.95 });
+          g.moveTo(x0, q.y - hh).lineTo(x1, q.y - hh).stroke({ color: 0xdffaff, width: 1.6, alpha: 0.35 + 0.45 * p });
+          g.moveTo(x0, q.y + hh).lineTo(x1, q.y + hh).stroke({ color: 0xdffaff, width: 1.6, alpha: 0.35 + 0.45 * p });
+          // 가운데 흐르는 봉인선
+          g.moveTo(x0, q.y).lineTo(x1, q.y).stroke({ color: 0xffffff, width: 1.4, alpha: 0.18 + 0.3 * p });
+          for (let i = 0; i < 9; i++) {
+            const x = x0 + 60 + i * 116;
+            g.poly([x, q.y - 14, x + 12, q.y, x, q.y + 14, x - 12, q.y])
+              .fill({ color: base, alpha: 0.18 + 0.35 * p });
+          }
+        } else if (q.ring) {
+          /* 연쇄 봉인 파동 — 퍼질 자리에 두께 band 만큼의 고리가 그려진다 */
+          const rx = q.r, ry = q.r * 0.4;
+          g.ellipse(q.x, q.y, rx, ry).stroke({ color: 0x04141f, width: q.band * 0.55, alpha: 0.34 });
+          g.ellipse(q.x, q.y, rx, ry).stroke({ color: base, width: q.band * 0.42, alpha: 0.16 + 0.34 * p });
+          g.ellipse(q.x, q.y, rx, ry).stroke({ color: 0xffffff, width: 2.6, alpha: 0.35 + 0.55 * p });
+          // 안쪽에서 고리까지 차오르는 물결
+          const rr = q.r * (0.22 + 0.78 * p);
+          g.ellipse(q.x, q.y, rr, rr * 0.4).stroke({ color: base, width: 5, alpha: 0.22 + 0.5 * p });
+        } else if (this.kind === 'line') {
           const a = q.angle || 0, dx = Math.cos(a), dy = Math.sin(a);
           const half = 62, L = 940;
           const nx = -dy * half, ny = dx * half;
           const x = this.x, y = this.y;
           const quad = (l) => [x + nx, y + ny, x + dx * l + nx, y + dy * l + ny,
             x + dx * l - nx, y + dy * l - ny, x - nx, y - ny];
-          g.poly(quad(L)).fill({ color: 0x3d0006, alpha: 0.55 });
+          g.poly(quad(L)).fill({ color: dark, alpha: 0.55 });
           g.poly(quad(L)).fill({ color: base, alpha: 0.10 + 0.22 * p });
           g.poly([x + nx * 0.5, y + ny * 0.5, x + dx * L * p + nx * 0.5, y + dy * L * p + ny * 0.5,
             x + dx * L * p - nx * 0.5, y + dy * L * p - ny * 0.5, x - nx * 0.5, y - ny * 0.5])
@@ -1275,12 +1335,17 @@
             .fill({ color: 0xffffff, alpha: 0.2 + 0.45 * p });
         } else {
           const r = q.r, ry = r * 0.40;
-          g.ellipse(q.x, q.y, r, ry).fill({ color: 0x3d0006, alpha: 0.34 });
-          g.ellipse(q.x, q.y, r, ry).fill({ color: base, alpha: 0.18 + 0.30 * p });
+          const strong = (dark === 0x03141c);
+          g.ellipse(q.x, q.y, r, ry).fill({ color: deep, alpha: strong ? 0.52 : 0.42 });
+          g.ellipse(q.x, q.y, r, ry).fill({ color: base, alpha: (strong ? 0.34 : 0.18) + (strong ? 0.40 : 0.30) * p });
           g.ellipse(q.x, q.y, r * (0.12 + 0.88 * p), ry * (0.12 + 0.88 * p))
             .fill({ color: 0xffffff, alpha: 0.07 + 0.15 * p });
           g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: 13, alpha: 0.22 });
-          g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: 5.5, alpha: 0.95 });
+          g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: strong ? 8 : 5.5, alpha: 0.95 });
+          if (strong) {
+            // 심연 패턴은 속이 빛나는 테두리 한 겹을 더 그려 어두운 바닥에서도 또렷하게 보인다
+            g.ellipse(q.x, q.y, r * 0.92, ry * 0.92).stroke({ color: 0xbff6ff, width: 2, alpha: 0.30 + 0.45 * p });
+          }
           g.ellipse(q.x, q.y, r * p, ry * p).stroke({ color: 0xffe8e8, width: 5, alpha: 0.45 + 0.45 * p });
           g.moveTo(q.x - r * 0.16, q.y).lineTo(q.x + r * 0.16, q.y).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
           g.moveTo(q.x, q.y - ry * 0.46).lineTo(q.x, q.y + ry * 0.46).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
@@ -1294,14 +1359,7 @@
       this.kind = kind;
       this.state = 'windup';
       this.stateT = 0;
-      const cfg = {
-        slam: { tele: 1.1, color: 0xff3355, dmg: 50, radius: 230 },
-        line: { tele: 0.9, color: 0xff3355, dmg: 46, radius: 120 },
-        multi: { tele: 1.5, color: 0xff3355, dmg: 32, radius: 140 },
-        combo: { tele: 0.95, color: 0xffcc33, dmg: 34, radius: 230 },
-        perfect: { tele: 1.5, color: 0xffffff, dmg: 105, radius: 230 },
-        summon: { tele: 1.15, color: 0xa855f7, dmg: 0, radius: 0 },
-      }[kind];
+      const cfg = Object.assign({}, PATTERN[kind] || PATTERN.slam);
       // 페이즈 강화 — 예고 단축 · 피해·범위 증가 (Step 9-2)
       const PH = this.phaseCfg;
       if (PH) {
@@ -1310,9 +1368,10 @@
         cfg.radius = Math.round(cfg.radius * PH.radius);
       }
       this.cfg = cfg;
+      if (this.patternCount) this.patternCount[kind] = (this.patternCount[kind] || 0) + 1;
       if (this.atkLog) {
         this.atkLog.push({
-          t: +this.game.time.toFixed(2), kind, phase: this.phaseKey,
+          t: +this.game.time.toFixed(2), kind, phase: this.phaseKey, shape: cfg.shape,
           tele: +cfg.tele.toFixed(2), dmg: cfg.dmg, radius: Math.round(cfg.radius),
         });
         if (this.atkLog.length > 60) this.atkLog.shift();
@@ -1320,11 +1379,32 @@
       // 강력 기술(장판·3연속·심판)은 스킬 컷인으로 알린다 (게임 쪽에서 쿨다운 관리)
       if (this.game && this.game.onBossSkill) this.game.onBossSkill(kind);
       const h = this.game.kael;
-      const angle = Math.atan2(h.y-this.y,h.x-this.x);
-      this.teleTarget = {x:h.x,y:h.y,r:cfg.radius,angle};
-      this.teleTargets = kind === 'multi'
-        ? [0, 1, 2].map((i) => ({ x: G.clamp(h.x + (i - 1) * 215, 150, 1090), y: G.clamp(h.y + (i - 1) * 52, 520, 660), r: Math.round(140 * (PH ? PH.radius : 1)), at: i * 0.45, dur: 0.6 }))
-        : [this.teleTarget];
+      const angle = Math.atan2(h.y - this.y, h.x - this.x);
+      this.teleTarget = { x: h.x, y: h.y, r: cfg.radius, angle };
+      if (kind === 'multi') {
+        this.teleTargets = [0, 1, 2].map((i) => ({ x: G.clamp(h.x + (i - 1) * 215, 150, 1090), y: G.clamp(h.y + (i - 1) * 52, 520, 660), r: Math.round(140 * (PH ? PH.radius : 1)), at: i * 0.45, dur: 0.6 }));
+      } else if (kind === 'rift') {
+        /* 심연 균열 — 내 발밑을 가로지르는 균열 세 곳이 왼쪽부터 0.4초 간격으로 갈라진다.
+           가운데가 가장 내 자리이고, 양쪽은 230px 떨어져 있다. 한 번 더 깊이 빠지면(W/S) 전부 벗어난다. */
+        const bx = G.clamp(h.x, 240, 1040);
+        this.teleTargets = [-1, 0, 1].map((i) => ({
+          x: G.clamp(bx + i * 230, 150, 1090), y: G.clamp(h.y, 500, 664),
+          r: cfg.radius, at: 0.50 + Math.abs(i) * cfg.gap, dur: 0.30,
+        }));
+      } else if (kind === 'seal') {
+        /* 연쇄 봉인 파동 — 보스를 중심으로 고리 두 개가 차례로 퍼진다(간격은 예고 시간의 비율).
+           고리 반지름 250 → 412 — 두 띠가 겹치지 않아 한 자리에는 한 고리만 위협이 된다.
+           공중(z>40)이면 고리를 넘어가므로 점프 한 번으로 피한다. */
+        this.teleTargets = cfg.waves.map((f, i) => ({
+          x: this.x, y: this.y, r: Math.round(cfg.radius * (1 + i * (cfg.grow - 1))),
+          band: cfg.band, ring: true, at: +(cfg.tele * f).toFixed(3), dur: cfg.dur,
+        }));
+      } else if (kind === 'lane') {
+        /* 봉인 사선 — 내가 서 있는 깊이 줄 전체가 봉인된다. 다른 줄로 옮기거나 점프한다. */
+        this.teleTargets = [{ x: this.x, y: G.clamp(h.y, 492, 664), half: cfg.radius, lane: true, at: cfg.tele - 0.02, dur: 0 }];
+      } else {
+        this.teleTargets = [this.teleTarget];
+      }
       this.lineDir = this.teleTarget.angle;
       this.dashT = 0;
       if (kind === 'perfect') this.game.showPrompt('회피 타이밍!', 0xffffff);
@@ -1467,11 +1547,25 @@
         const p = G.clamp(this.stateT / this.cfg.tele, 0, 1);
         // Last 0.6s: the boss crouches, raises the weapon and fills the danger ring.
         const warnP = G.clamp((this.stateT - Math.max(0, this.cfg.tele - 0.6)) / 0.6, 0, 1);
-        if (this.kind === 'multi') {
-          (this.teleTargets || []).forEach((q) => {
-            if (!q.done && this.stateT >= q.at + q.dur) { q.done = true; this._burstCircle(q, target); }
-          });
-        }
+      /* 시차를 두고 터지는 패턴(multi·rift)은 예고 도중 각자 시각에 터진다 */
+      const staggerOn = (this.kind === 'multi' || this.kind === 'rift');
+      if (staggerOn) {
+        (this.teleTargets || []).forEach((q) => {
+          if (!q.done && this.stateT >= q.at + q.dur) { q.done = true; this._burstCircle(q, target); }
+        });
+      }
+      /* 연쇄 봉인 파동(seal)은 고리 두 개가 각자 시각에 퍼진다 */
+      if (this.kind === 'seal') {
+        (this.teleTargets || []).forEach((q) => {
+          if (!q.done && this.stateT >= q.at + q.dur) { q.done = true; this._burstRing(q, target); }
+        });
+      }
+      /* 봉인 사선(lane)은 예고가 끝나는 순간 줄 전체가 한 번에 잠긴다 */
+      if (this.kind === 'lane') {
+        (this.teleTargets || []).forEach((q) => {
+          if (!q.done && this.stateT >= q.at) { q.done = true; this._burstLane(q, target); }
+        });
+      }
         this._drawTelegraph(warnP, 0xff3851);
         this.sprite.rotation = -0.05 - 0.16 * warnP;
         this.sprite.y = breathe + 11 * warnP - 8 * Math.sin(p * Math.PI);
@@ -1528,12 +1622,56 @@
     /* multi 패턴: 원 하나가 예고를 마치면 그 자리에서 터진다 */
     _burstCircle(q, target) {
       const g = this.game;
-      g.fx.shockRing(q.x, q.y, 0xff5a6e, q.r * 1.5, 0.4);
-      g.fx.sparkBurst(q.x, q.y - 20, 0xff8a7a, 18, 460);
-      g.fx.debris(q.x, q.y + 4, 6, 0xffb0a0, 0.9);
+      g.fx.shockRing(q.x, q.y, this.cfg.color, q.r * 1.5, 0.4);
+      g.fx.sparkBurst(q.x, q.y - 20, this.kind === 'rift' ? 0x9fe8ff : 0xff8a7a, 18, 460);
+      g.fx.debris(q.x, q.y + 4, 6, this.kind === 'rift' ? 0x7fd0e8 : 0xffb0a0, 0.9);
       g.scene.shake(9, 0.24);
       G.Sfx.hit(true);
-      if (Boss.insideEllipse(target.x, target.y, q.x, q.y, q.r) && target.z <= 40) g.damageHero(this.cfg.dmg, q.x);
+      const on = Boss.insideEllipse(target.x, target.y, q.x, q.y, q.r) && target.z <= 40;
+      if (this.burstLog) {
+        this.burstLog.push({ kind: this.kind, x: Math.round(q.x), y: Math.round(q.y), r: q.r,
+          hit: !!on, z: +target.z.toFixed(1), t: +this.game.time.toFixed(2) });
+        if (this.burstLog.length > 40) this.burstLog.shift();
+      }
+      if (on) g.damageHero(this.cfg.dmg, q.x);
+    }
+
+    /* 연쇄 봉인 파동 — 보스를 중심으로 퍼지는 타원 고리. 고리 두께(band) 안에 있으면 맞고,
+       공중(z>40)이면 고리 위를 넘어간다. 그린 고리와 판정 반경이 같다(가로 r · 세로 0.4r). */
+    _burstRing(q, target) {
+      const g = this.game;
+      const d = Math.hypot(target.x - q.x, (target.y - q.y) / 0.4);
+      const on = Math.abs(d - q.r) <= q.band && target.z <= 40;
+      g.fx.ring(q.x, q.y - 6, this.cfg.color, q.r, 0.5, Math.max(9, q.band * 0.34), 0.4);
+      g.fx.shockRing(q.x, q.y - 6, this.cfg.color, q.r * 0.98, 0.55);
+      g.fx.sparkBurst(q.x, q.y - 14, 0x9fe8ff, 20, 520);
+      g.scene.shake(11, 0.3);
+      G.Sfx.magic();
+      if (this.ringLog) {
+        this.ringLog.push({ kind: 'seal', r: q.r, band: q.band, d: +d.toFixed(1), hit: !!on,
+          z: +target.z.toFixed(1), t: +this.game.time.toFixed(2) });
+        if (this.ringLog.length > 40) this.ringLog.shift();
+      }
+      if (on) g.damageHero(this.cfg.dmg, q.x);
+    }
+
+    /* 봉인 사선 — 내가 서 있는 깊이 줄 전체가 한 번에 잠긴다. 다른 줄(W/S)이나 공중이면 안전하다. */
+    _burstLane(q, target) {
+      const g = this.game;
+      const on = Math.abs(target.y - q.y) <= q.half && target.z <= 40;
+      g.fx.shockRing(q.x, q.y, this.cfg.color, 380, 0.45);
+      g.fx.speedLines(q.x, q.y - 40, 1, 8, 1.6);
+      g.fx.speedLines(q.x, q.y - 40, -1, 8, 1.6);
+      g.fx.sparkBurst(q.x, q.y - 10, 0x9fe8ff, 22, 560);
+      g.scene.shake(13, 0.34, { dirY: 0.4 });
+      G.Sfx.hit(true);
+      if (this.ringLog) {
+        this.ringLog.push({ kind: 'lane', lane: Math.round(q.y), half: q.half,
+          dy: +Math.abs(target.y - q.y).toFixed(1), hit: !!on,
+          z: +target.z.toFixed(1), t: +this.game.time.toFixed(2) });
+        if (this.ringLog.length > 40) this.ringLog.shift();
+      }
+      if (on) g.damageHero(this.cfg.dmg, q.x);
     }
 
     /* 바닥 장판은 타원이다: 가로 r, 세로 0.4r — 그린 모양과 판정이 같아야 한다 */
@@ -1543,6 +1681,8 @@
 
     _strike(target) {
       const kind = this.kind;
+      /* 4스테이지 전용 패턴은 예고 도중 각자 시각에 이미 터졌다 — 마지막 순간에 한 번 더 때리지 않는다 */
+      if (kind === 'rift' || kind === 'seal' || kind === 'lane') return;
       const q0 = this.teleTarget || { x: this.teleX, y: this.y, r: this.cfg.radius };
       const dist = Boss.insideEllipse(target.x, target.y, q0.x, q0.y, this.cfg.radius) ? 0 : 1e9;
       const airborne = target.z > 40;

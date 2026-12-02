@@ -228,6 +228,7 @@
         bossPhaseIdx: game.boss ? game.boss.phaseIdx : null,
         bossPhaseLock: game.boss ? +game.boss.phaseLock.toFixed(2) : null,
         bossPhaseLog: game.bossPhaseLog.slice(-6),
+        ending: { active: !!game.endingActive, step: game.endingStep, t: +game.endingT.toFixed(2) },
         bossAtkLog: game.boss && game.boss.atkLog ? game.boss.atkLog.slice(-12) : [],
         dialogue: game.dialogueC ? game.lastLine : null,
         bossAura: game.boss && game.boss.aura ? game.boss.aura.alpha : null,
@@ -275,6 +276,7 @@
       bossPhaseInfo: () => (game.boss ? {
         key: game.boss.phaseKey, idx: game.boss.phaseIdx, lock: +game.boss.phaseLock.toFixed(2),
         hp: Math.round(game.boss.hp), hpMax: game.boss.hpMax,
+        phases: game.boss.phases ? game.boss.phases.map((p) => p.key) : null,
         atk: game.boss.phaseCfg ? game.boss.phaseCfg.atk : null,
         tele: game.boss.phaseCfg ? game.boss.phaseCfg.tele : null,
         dmg: game.boss.phaseCfg ? game.boss.phaseCfg.dmg : null,
@@ -282,6 +284,26 @@
         chain: game.boss.phaseCfg ? game.boss.phaseCfg.chain : 0,
         teleDrawn: game.boss.tele ? game.boss.tele.alpha : null,
       } : null),
+      /* Step 18 — 4스테이지 전용 3페이즈·패턴 기록 */
+      bossPhases: () => (game.boss && game.boss.phases ? game.boss.phases.map((p) => ({
+        key: p.key, label: p.label, min: p.min, atk: p.atk, tele: p.tele, dmg: p.dmg,
+        radius: p.radius, pool: p.pool.slice(), chain: p.chain, adds: p.adds, aura: p.aura || null,
+        cut: p.cut ? { move: p.cut.move, en: p.cut.en, line: p.cut.line, tone: p.cut.tone || null } : null,
+      })) : []),
+      bossPatternLog: () => ({
+        atk: game.boss && game.boss.atkLog ? game.boss.atkLog.slice() : [],
+        ring: game.boss && game.boss.ringLog ? game.boss.ringLog.slice() : [],
+        burst: game.boss && game.boss.burstLog ? game.boss.burstLog.slice() : [],
+        counts: game.boss && game.boss.patternCount ? { ...game.boss.patternCount } : {},
+      }),
+      endingInfo: () => ({
+        phase: game.phase, active: !!game.endingActive, step: game.endingStep,
+        t: +game.endingT.toFixed(2), log: game.endingLog.slice(),
+        texts: (() => { const out = []; const walk = (n) => { if (!n) return; if (typeof n.text === 'string' && n.text) out.push(n.text); if (n.children) n.children.forEach(walk); }; walk(game.endingC); return out; })(),
+        hudVisible: !!(game.hud && game.hud.root.visible),
+      }),
+      skipEnding: () => { if (game.endingActive && game.endingT > 0.45) game._advanceEnding(); return game.endingStep; },
+      finishEnding: () => { if (game.endingActive) game._finishEnding(); return game.phase; },
       bossAtkLog: () => (game.boss && game.boss.atkLog ? game.boss.atkLog.slice() : []),
       phaseLog: () => game.bossPhaseLog.slice(),
       dialogueTexts: () => {

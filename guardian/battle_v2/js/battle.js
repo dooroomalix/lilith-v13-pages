@@ -7,6 +7,10 @@
     slam: { move: '지옥의 균열', en: 'ABYSSAL SLAM' },
     multi: { move: '삼중 그림자 파동', en: 'SHADOW WAVE' },
     perfect: { move: '암흑의 심판', en: 'DARK JUDGEMENT' },
+    /* Step 18 — 4스테이지(성문 최심부) 전용 : 배너도 자줏빛 대신 심연빛으로 */
+    rift: { move: '심연 균열', en: 'ABYSSAL RIFT', tone: 'abyss' },
+    seal: { move: '연쇄 봉인 파동', en: 'SEAL CASCADE', tone: 'abyss' },
+    lane: { move: '봉인 사선', en: 'SEALING LINE', tone: 'abyss' },
   };
 
   /* 애니 판타지풍 패널/버튼 (오버레이 공용) */
@@ -159,6 +163,12 @@
       this.bossCutKind = null;
       this.bossCutLog = [];  // 검증용: 컷인 발동 시각·종류
       this.bossPhaseLog = []; // 검증용: P1→P2 전환 시각·HP (Step 9-2)
+      /* Step 18 — 4스테이지 최종 클리어 에필로그 상태 */
+      this.endingActive = false;
+      this.endingStep = -1;
+      this.endingT = 0;
+      this.endingC = null;
+      this.endingLog = [];   // 검증용: 시작·줄·종료 시각
       this.dialogueC = null;  // 보스 대사 자막 (Step 9-2)
       this.dialogueT = 0;
       this.dialogueDur = 0;
@@ -324,6 +334,11 @@
       if (this.cutin) { this.cutin.destroy({ children: true }); this.cutin = null; }
       if (this.bossCutin) { this.bossCutin.destroy({ children: true }); this.bossCutin = null; this.bossCutPor = null; }
       if (this.dialogueC) { this.dialogueC.destroy({ children: true }); this.dialogueC = null; }
+      if (this.endingC) { this.endingC.destroy({ children: true }); this.endingC = null; }
+      this.endingActive = false;
+      this.endingStep = -1;
+      this.endingT = 0;
+      this.endingLog.length = 0;
       this.dialogueT = 0; this.dialogueDur = 0; this.lastLine = null;
       this.bossCutCD = 0;
       this.bossCutT = 0;
@@ -465,7 +480,7 @@
     /* HUD 미니맵·진행 표시용 현재 위치 */
     zoneInfo() {
       const z = this.zones[this.zoneIndex] || null;
-      const boss = this.phase === 'boss' || this.phase === 'bossIntro' || this.phase === 'victory';
+      const boss = this.phase === 'boss' || this.phase === 'bossIntro' || this.phase === 'victory' || this.phase === 'ending';
       return {
         stage: this.stage.key,
         stageName: this.stage.name,
@@ -654,7 +669,7 @@
       if (!h) return { zoom, x: 0, y: cy };
       const boss = this.boss;
       const bossOn = !!(boss && boss.alive !== false && !boss.dying
-        && (this.phase === 'boss' || this.phase === 'bossIntro' || this.phase === 'victory'));
+        && (this.phase === 'boss' || this.phase === 'bossIntro' || this.phase === 'victory' || this.phase === 'ending'));
       const top = this._actorTop(h, probeNow);
       const padB = airNow ? G.CAM.padAir : G.CAM.padGround;
       let needTop = top - G.CAM.padTop;
@@ -761,6 +776,11 @@
         if (hit) { hit.fn(); G.Sfx.ui(true); }
         return;
       }
+      // 최종 클리어 에필로그 — 화면 어디를 눌러도 다음 줄 (Step 18)
+      if (this.phase === 'ending') {
+        if (this.endingT > 0.45) this._advanceEnding();
+        return;
+      }
       if (this.paused) {
         const p = this._overlayLocal(x, y);
         const hit = this.overlayButtons.find((b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h);
@@ -794,7 +814,7 @@
 
     togglePause() {
       if (this.phase === 'lobby') return;          // 로비에는 일시정지가 없다
-      if (this.phase === 'victory' || this.phase === 'defeat') return;
+      if (this.phase === 'victory' || this.phase === 'defeat' || this.phase === 'ending') return;
       this.paused = !this.paused;
       if (this.paused) {
         // 일시정지 화면에서 흔들림·펀치가 남아 배경이 흘러 보이지 않게 0 으로 되돌린다
@@ -1139,7 +1159,10 @@
       this._feel('killBoss', { stop: G.FEEL.killBoss.stop, shake: G.FEEL.killBoss.shake, shakeDur: G.FEEL.killBoss.shakeDur, punch: G.FEEL.killBoss.punch });
       this.scene.zoomTo(1.12, 1.6);
       G.Sfx.counter();
-      this.after(1.6, () => this._victory());
+      // Step 18 — 4스테이지는 보스가 쓰러진 자리에서 짧은 에필로그를 거친 뒤 결과판으로 넘어간다.
+      // 1~3스테이지는 종전 그대로 1.6초 뒤 결과판.
+      const fin = this.stage && this.stage.ending;
+      this.after(1.6, () => (fin ? this._startEnding() : this._victory()));
     }
 
     onPerfectCounter(boss) {
@@ -1757,22 +1780,23 @@
      * 보스 쪽(_checkPhase)에서 phaseLock 1.7초 · tele.clear() 를 이미 세워 두고 부른다.
      * 여기서는 보이는 것만 담당한다: 컷인 · 화면 진동 · 자막 · 보이스. */
     onBossPhaseTransition(boss, idx) {
-      const PH = G.BOSS_PHASES && G.BOSS_PHASES[idx];
+      const PH = boss && boss.phases ? boss.phases[idx] : (G.BOSS_PHASES && G.BOSS_PHASES[idx]);
       if (!PH || !PH.cut) return;
       this.bossPhaseLog.push({ t: +this.time.toFixed(2), phase: PH.key, hp: Math.round(boss.hp) });
       this.bossCutCD = 6;          // 전환 컷인 뒤 바로 스킬 컷인이 겹치지 않게
       this.bossCutDur = 1.95;      // phaseLock(1.7초)과 같은 리듬으로 보여 준다
       this.bossCutKind = 'phase';
       this._bossCutIn(PH.cut);
-      this.flashImpact(0.6, 0xff7a8a);
+      const abyss = PH.cut.tone === 'abyss';
+      this.flashImpact(0.6, abyss ? 0x7fe8ff : 0xff7a8a);
       this.scene.shake(18, 0.7, { dirY: 0.5 });
       this.scene.punch(0.038, 0.3);
       this.scene.zoomTo(1.08, 0.32);
-      this.fx.shockRing(boss.x - 60, boss.y - 8, 0xff5a6e, 470, 0.8);
-      this.fx.sparkBurst(boss.x - 40, boss.centerY, 0xffd0d8, 42, 720);
-      this.showPrompt(PH.label + ' 돌입', 0xff8a99, 1.8);
+      this.fx.shockRing(boss.x - 60, boss.y - 8, abyss ? 0x4fd6ff : 0xff5a6e, 470, 0.8);
+      this.fx.sparkBurst(boss.x - 40, boss.centerY, abyss ? 0xbff6ff : 0xffd0d8, 42, 720);
+      this.showPrompt(PH.label + ' 돌입', abyss ? 0x7fe8ff : 0xff8a99, 1.8);
       this.after(0.62, () => { if (this.phase === 'boss') this.scene.zoomTo(1, 0.6); });
-      this.after(1.28, () => this.dialogueLine('아르카논', PH.cut.line, 3.2));
+      this.after(1.28, () => this.dialogueLine(this.stage && this.stage.key === 'sanctum' ? '아르카논 · 심연' : '아르카논', PH.cut.line, 3.2));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice('boss_roar', { min: 0, chance: 1, priority: 3 });
     }
@@ -1830,23 +1854,33 @@
         this.bossCutin.destroy({ children: true });
         this.bossCutin = null;
       }
+      /* Step 18 — 4스테이지 보스는 같은 사선 배너를 심연빛(칡록)으로 쓴다.
+         1~3스테이지는 종전 붉은 배너 그대로(기본 tone). */
+      const abyss = info.tone === 'abyss';
+      const T = abyss
+        ? { deep: 0x02131c, mid: 0x0d7f9c, edge: 0x4fe0ff, glow: 0x2fe0ff, aura: 0x7ff2ff,
+            line: 0x4fe0ff, line2: 0xbff6ff, name: 0xe6fdff, move: 0xa8f2ff, sub: 0x7fe4ff, stroke: 0x02222c,
+            lord: 'ABYSS LORD  ·  ' }
+        : { deep: 0x24050a, mid: 0xa80f1c, edge: 0xff5a3c, glow: 0xff2a22, aura: 0xff3a1e,
+            line: 0xff3b32, line2: 0xff6a4a, name: 0xffe6dc, move: 0xffb4a2, sub: 0xff8f78, stroke: 0x3a0409,
+            lord: 'SHADOW LORD  ·  ' };
       const c = new PIXI.Container();
       c.zIndex = 16;
 
       const band = new PIXI.Graphics();
-      band.poly([1310, 176, 792, 104, 676, 340, 1310, 452]).fill({ color: 0x24050a, alpha: 0.9 });
-      band.poly([1310, 208, 788, 136, 700, 322, 1310, 428]).fill({ color: 0xa80f1c, alpha: 0.22 });
-      band.poly([1310, 444, 1076, 360, 1034, 376, 1310, 470]).fill({ color: 0xff5a3c, alpha: 0.32 });
-      band.moveTo(1310, 176).lineTo(792, 104).stroke({ width: 4, color: 0xff3b32, alpha: 0.9 });
-      band.moveTo(792, 104).lineTo(676, 340).stroke({ width: 2.4, color: 0xff6a4a, alpha: 0.75 });
-      band.moveTo(1310, 452).lineTo(676, 340).stroke({ width: 1.6, color: 0xff8a5a, alpha: 0.4 });
+      band.poly([1310, 176, 792, 104, 676, 340, 1310, 452]).fill({ color: T.deep, alpha: 0.9 });
+      band.poly([1310, 208, 788, 136, 700, 322, 1310, 428]).fill({ color: T.mid, alpha: 0.22 });
+      band.poly([1310, 444, 1076, 360, 1034, 376, 1310, 470]).fill({ color: T.edge, alpha: 0.32 });
+      band.moveTo(1310, 176).lineTo(792, 104).stroke({ width: 4, color: T.line, alpha: 0.9 });
+      band.moveTo(792, 104).lineTo(676, 340).stroke({ width: 2.4, color: T.line2, alpha: 0.75 });
+      band.moveTo(1310, 452).lineTo(676, 340).stroke({ width: 1.6, color: T.edge, alpha: 0.4 });
       c.addChild(band);
 
-      // 초상화 뒤 붉은 잔광
+      // 초상화 뒤 잔광
       const g = new PIXI.Sprite(G.Assets.tex.glow);
       g.anchor.set(0.5);
       g.blendMode = 'add';
-      g.tint = 0xff2a22;
+      g.tint = T.glow;
       g.width = 660; g.height = 660;
       g.x = 1104; g.y = 292;
       g.alpha = 0.34;
@@ -1858,7 +1892,7 @@
       for (let i = 0; i < 4; i++) {
         const y = 152 + i * 76;
         sl.moveTo(700 + i * 26, y + 118).lineTo(1300, y - 26)
-          .stroke({ width: i === 1 ? 12 : 5, color: i === 1 ? 0xff4a3a : 0xffb0a0, alpha: i === 1 ? 0.30 : 0.16 });
+          .stroke({ width: i === 1 ? 12 : 5, color: i === 1 ? T.line : T.line2, alpha: i === 1 ? 0.30 : 0.16 });
       }
       c.addChild(sl);
 
@@ -1868,12 +1902,12 @@
       por.width = 344 * (441 / 560);
       por.x = 1110; por.y = 286;
 
-      // 같은 실루엣을 살짝 키워 붉게 태운 뒤 가산 블렌드 → 어두운 갑옷이 배너에서 떠 보인다
+      // 같은 실루엣을 살짝 키워 태운 뒤 가산 블렌드 → 어두운 갑옷이 배너에서 떠 보인다
       const aura = new PIXI.Sprite(G.Assets.tex.portraitBoss);
       aura.anchor.set(0.5);
       aura.height = 358; aura.width = 358 * (441 / 560);
       aura.x = 1108; aura.y = 286;
-      aura.tint = 0xff3a1e;
+      aura.tint = T.aura;
       aura.blendMode = 'add';
       aura.alpha = 0.34;
       c.addChild(aura);
@@ -1882,8 +1916,8 @@
       this.bossCutPorBase = por.scale.x;
 
       const name = new PIXI.Text({
-        text: '아르카논',
-        style: G.style({ fontSize: 42, fontWeight: '900', fill: 0xffe6dc, letterSpacing: 4, stroke: { color: 0x3a0409, width: 8 } }),
+        text: abyss ? '아르카논 · 심연' : '아르카논',
+        style: G.style({ fontSize: abyss ? 38 : 42, fontWeight: '900', fill: T.name, letterSpacing: 4, stroke: { color: T.stroke, width: 8 } }),
       });
       name.anchor.set(1, 0.5);
       name.x = 972; name.y = 232;
@@ -1891,15 +1925,15 @@
 
       const mv = new PIXI.Text({
         text: info.move,
-        style: G.style({ fontSize: 27, fontWeight: '900', fill: 0xffb4a2, letterSpacing: 2, stroke: { color: 0x2c0306, width: 6 } }),
+        style: G.style({ fontSize: 27, fontWeight: '900', fill: T.move, letterSpacing: 2, stroke: { color: T.stroke, width: 6 } }),
       });
       mv.anchor.set(1, 0.5);
       mv.x = 972; mv.y = 282;
       c.addChild(mv);
 
       const sub = new PIXI.Text({
-        text: 'SHADOW LORD  ·  ' + info.en,
-        style: G.style({ fontSize: 14, fontWeight: '800', fill: 0xff8f78, letterSpacing: 3 }),
+        text: T.lord + info.en,
+        style: G.style({ fontSize: 14, fontWeight: '800', fill: T.sub, letterSpacing: 3 }),
       });
       sub.anchor.set(1, 0.5);
       sub.x = 972; sub.y = 320;
@@ -2128,6 +2162,13 @@
       // 로비는 전투 연산을 타지 않는다 (장판·웨이브·HUD 모두 쉼)
       if (this.phase === 'lobby') {
         this.lobby.update(realDt);
+        return;
+      }
+
+      // 4스테이지 최종 클리어 에필로그 — 장면은 은은하게 돌고, 입력은 '다음 줄'에만 쓴다 (Step 18)
+      if (this.phase === 'ending') {
+        this.scene.update(realDt * 0.6);
+        this._updateEnding(realDt);
         return;
       }
 
@@ -2714,6 +2755,28 @@
         });
         return out;
       }
+      if (kind === 'rift') {
+        // Step 18 — 심연 균열: 내 발밑을 가로지르는 장판 세 곳이 0.4초 간격으로 터진다
+        (b.teleTargets || []).forEach((q) => {
+          const burst = (q.at || 0) + (q.dur || 0);
+          if (burst > tele + 0.02) return;
+          out.push({ x: q.x, y: q.y, r: q.r, t: Math.max(0, burst - b.stateT), shape: 'ellipse' });
+        });
+        return out;
+      }
+      if (kind === 'seal') {
+        // Step 18 — 연쇄 봉인 파동: 보스를 중심으로 퍼지는 고리. 고리 위(band)에 서 있으면 맞는다
+        (b.teleTargets || []).forEach((q) => {
+          out.push({ x: q.x, y: q.y, r: q.r, band: q.band, t: Math.max(0, (q.at || 0) + (q.dur || 0) - b.stateT), shape: 'ring' });
+        });
+        return out;
+      }
+      if (kind === 'lane') {
+        // Step 18 — 봉인 사선: 내가 선 깊이 줄 전체가 잠긴다
+        const q = (b.teleTargets || [])[0];
+        if (q) out.push({ x: q.x, y: q.y, half: q.half, t: Math.max(0, b.cfg.tele - b.stateT), shape: 'lane' });
+        return out;
+      }
       if (kind === 'line') return out;                 // 직선은 _aiLine 이 따로 본다
       const q = b.teleTarget || { x: b.teleX, y: b.y };
       out.push({ x: q.x, y: q.y, r: b.cfg.radius, t: left, shape: 'ellipse' });
@@ -2725,10 +2788,16 @@
       return out;
     }
 
-    /* 장판 안인가 — 그리는 모양과 판정이 같아야 한다(타원: 가로 r, 세로 0.4r / 연격: 원) */
+    /* 장판 안인가 — 그리는 모양과 판정이 같아야 한다(타원: 가로 r, 세로 0.4r / 연격: 원)
+       Step 18 — ring(고리)은 "반경 r 에서 band 두께 안", lane(사선)은 "깊이 줄 안" 이다. */
     _aiInZone(q, x, y, pad) {
       const m = pad == null ? G.AUTO.margin : pad;
       if (q.shape === 'circle') return Math.hypot(x - q.x, y - q.y) < q.r + m;
+      if (q.shape === 'ring') {
+        const d = Math.hypot(x - q.x, (y - q.y) / 0.4);
+        return Math.abs(d - q.r) < q.band + m;
+      }
+      if (q.shape === 'lane') return Math.abs(y - q.y) < q.half + m;
       return Math.hypot(x - q.x, (y - q.y) / 0.4) < q.r + m;
     }
 
@@ -2813,7 +2882,10 @@
         return;
       }
       // ② 점프 공중 구간(z>40)에 폭발이 들어온다
-      if (tHit >= A.jumpFrom && tHit <= A.jumpTo && h.z <= 0 && h.state !== 'cast') {
+      //    Step 18 — 공중 구간의 끝자락(0.60초)에 폭발이 걸리면 착지 직전이라 맞는다.
+      //    폭발까지 0.52초 남았을 때 뜨도록 조금 늦춰 0.08초 여유를 둔다(rift·seal·lane 같은
+      //    바닥 파동은 특히 끝자락에 걸리기 쉽다).
+      if (tHit >= A.jumpFrom && tHit <= Math.min(A.jumpTo, 0.52) && h.z <= 0 && h.state !== 'cast') {
         if (h.jump()) { this.avoiding = true; return; }
       }
       // ③ 시간이 있으면 깊이·가로로 걸어 나간다
@@ -3065,6 +3137,140 @@
       this._buildResult(false, reason);
     }
 
+    /* ================================================================ 4스테이지 최종 클리어 에필로그 (Step 18)
+     * 보스가 쓰러지고 1.6초 뒤 이 화면이 올라온다.
+     *  · 심연빛 베일 위에 에필로그 제목과 세 줄의 대사가 차례로 올라온다(한 줄 2.9초).
+     *  · 탭·아무 키로 다음 줄로 넘어가고, 마지막 줄 뒤에 결과판이 열린다.
+     *  · 입력이 없어도 끝까지 흐른다(손을 놓고 봐도 막히지 않는다).
+     * 판정·보상은 _victory() → _buildResult() 가 종전 그대로 맞는다(보상 줄 = 심연의 성문 인장 ×4).
+     * ================================================================= */
+    _startEnding() {
+      const fin = this.stage && this.stage.ending;
+      if (!fin) { this._victory(); return; }
+      if (this.phase !== 'boss' && this.phase !== 'bossIntro') return;
+      this.phase = 'ending';
+      this.endingActive = true;
+      this.endingStep = -1;
+      this.endingT = 0;
+      this.endingLog.push({ t: +this.time.toFixed(2), event: 'start', stage: this.stage.key });
+      this.flashImpact(0.5, 0xbff6ff);
+      this.scene.shake(14, 0.8);
+      this.scene.zoomTo(1.05, 1.2);
+      this._buildEndingPanel(fin);
+      if (this.hud) this.hud.root.visible = false;   // 연출에 집중할 수 있게 HUD 를 걷는다
+    }
+
+    _buildEndingPanel(fin) {
+      if (this.endingC) { this.endingC.destroy({ children: true }); this.endingC = null; }
+      const c = new PIXI.Container();
+      const veil = new PIXI.Graphics();
+      veil.rect(0, 0, G.W, G.H).fill({ color: 0x01080e, alpha: 0.93 });
+      c.addChild(veil);
+      const glow = new PIXI.Sprite(G.Assets.tex.glow);
+      glow.anchor.set(0.5);
+      glow.blendMode = 'add';
+      glow.tint = 0x2fe0ff;
+      glow.width = 980; glow.height = 780;
+      glow.x = 640; glow.y = 392;
+      glow.alpha = 0.22;
+      c.addChild(glow);
+      const g = new PIXI.Graphics();
+      platePath(g, 230, 86, 820, 566, 20, 0x04141c, 0.95);
+      plateEdge(g, 230, 86, 820, 566, 20, 0x4fe0ff, 0.8, 2.2);
+      plateEdge(g, 238, 94, 804, 550, 17, 0x9fd0ff, 0.18, 1);
+      gem(g, 230, 369, 9, 0x4fe0ff, 0.95);
+      gem(g, 1050, 369, 9, 0x4fe0ff, 0.95);
+      gem(g, 640, 86, 8, 0x9fe8ff, 0.9);
+      g.moveTo(300, 214).lineTo(980, 214).stroke({ color: 0x4fe0ff, width: 1.4, alpha: 0.45 });
+      g.moveTo(460, 560).lineTo(820, 560).stroke({ color: 0x4fe0ff, width: 1.2, alpha: 0.35 });
+      c.addChild(g);
+
+      const title = new PIXI.Text({
+        text: fin.title,
+        style: G.style({ fontSize: 34, fontWeight: '900', fill: 0xdffcff, letterSpacing: 4, stroke: { color: 0x02222c, width: 6 } }),
+      });
+      title.anchor.set(0.5); title.x = G.W / 2; title.y = 146;
+      c.addChild(title);
+      const sub = new PIXI.Text({
+        text: fin.sub,
+        style: G.style({ fontSize: 15, fontWeight: '800', fill: 0x7fe4ff, letterSpacing: 3 }),
+      });
+      sub.anchor.set(0.5); sub.x = G.W / 2; sub.y = 186;
+      c.addChild(sub);
+
+      this.endingWho = new PIXI.Text({
+        text: '',
+        style: G.style({ fontSize: 21, fontWeight: '900', fill: 0x9fe8ff, letterSpacing: 3 }),
+      });
+      this.endingWho.anchor.set(0.5); this.endingWho.x = G.W / 2; this.endingWho.y = 286;
+      c.addChild(this.endingWho);
+      this.endingLine = new PIXI.Text({
+        text: '',
+        style: G.style({ fontSize: 25, fontWeight: '700', fill: 0xf2f8ff, wordWrap: true, wordWrapWidth: 670, lineHeight: 38, align: 'center' }),
+      });
+      this.endingLine.anchor.set(0.5, 0); this.endingLine.x = G.W / 2; this.endingLine.y = 330;
+      c.addChild(this.endingLine);
+      const foot = new PIXI.Text({
+        text: fin.footer || '',
+        style: G.style({ fontSize: 13, fill: 0x6f8fb0 }),
+      });
+      foot.anchor.set(0.5); foot.x = G.W / 2; foot.y = 578;
+      c.addChild(foot);
+      const hint = new PIXI.Text({
+        text: '탭 · 아무 키로 넘어가기',
+        style: G.style({ fontSize: 12, fill: 0x5f7f9f, letterSpacing: 1 }),
+      });
+      hint.anchor.set(0.5); hint.x = G.W / 2; hint.y = 618;
+      c.addChild(hint);
+
+      c.alpha = 0;
+      this.overlay.addChild(c);
+      this.endingC = c;
+      if (this.overlayDark && G.isPortrait()) this.overlayDark.visible = true;
+    }
+
+    /* 다음 줄로 — 줄이 끝나면 결과판으로 */
+    _advanceEnding() {
+      if (!this.endingActive) return;
+      const fin = this.stage && this.stage.ending;
+      if (!fin) return;
+      this.endingStep++;
+      this.endingT = 0;
+      if (this.endingStep >= fin.lines.length) { this._finishEnding(); return; }
+      const L = fin.lines[this.endingStep];
+      if (this.endingWho) { this.endingWho.text = L.who; this.endingWho.alpha = 0; }
+      if (this.endingLine) { this.endingLine.text = L.text; this.endingLine.alpha = 0; }
+      this.endingLog.push({ t: +this.time.toFixed(2), event: 'line', step: this.endingStep, who: L.who });
+      G.Sfx.ui(true);
+    }
+
+    _updateEnding(dt) {
+      if (!this.endingActive) return;
+      this.endingT += dt;
+      if (this.endingC) this.endingC.alpha = Math.min(1, this.endingC.alpha + dt * 2.4);
+      if (this.endingWho) this.endingWho.alpha = Math.min(1, this.endingT / 0.35);
+      if (this.endingLine) this.endingLine.alpha = Math.min(1, this.endingT / 0.35);
+      // 아무 입력이나 다음 줄로 — 줄이 올라오는 도중 연타로 건너뛰지 않게 0.45초 뒤부터 받는다
+      const inp = this.hud.consume();
+      if (this.endingT > 0.45 && (inp.attack || inp.jump || inp.skill1 || inp.skill2 || inp.dodge || inp.coop)) {
+        this._advanceEnding();
+        return;
+      }
+      // 입력이 없어도 흐른다 — 첫 줄은 0.9초 뒤, 이후에는 한 줄에 2.9초
+      const wait = this.endingStep < 0 ? 0.9 : 2.9;
+      if (this.endingT >= wait) this._advanceEnding();
+    }
+
+    _finishEnding() {
+      this.endingLog.push({ t: +this.time.toFixed(2), event: 'done', steps: this.endingStep });
+      if (this.endingC) { this.endingC.destroy({ children: true }); this.endingC = null; }
+      this.endingWho = null;
+      this.endingLine = null;
+      this.endingActive = false;
+      if (this.hud) this.hud.root.visible = true;
+      this._victory();
+    }
+
     _victory() {
       if (this.phase === 'victory') return;
       this.phase = 'victory';
@@ -3108,6 +3314,16 @@
       });
       sub.anchor.set(0.5); sub.x = G.W / 2; sub.y = 246;
       c.addChild(sub);
+
+      // 4스테이지 최종 클리어 — 에필로그를 마친 판에만 붙는 인장 (Step 18)
+      if (win && this.stage && this.stage.ending && this.stage.ending.stamp) {
+        const stamp = new PIXI.Text({
+          text: '✦ ' + this.stage.ending.stamp,
+          style: G.style({ fontSize: 15, fontWeight: '900', fill: 0x9fe8ff, letterSpacing: 1 }),
+        });
+        stamp.anchor.set(0.5); stamp.x = G.W / 2; stamp.y = 274;
+        c.addChild(stamp);
+      }
 
       const lines = [
         ['누적 피해량', G.num(this.stats.damage)],
