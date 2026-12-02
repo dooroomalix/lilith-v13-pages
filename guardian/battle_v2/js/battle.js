@@ -403,6 +403,7 @@
     sortie() {
       if (this.phase !== 'lobby') return;
       this.lobby.exit();
+      if (this.lobby && this.lobby.autoPick) this.autoMode = this.lobby.autoPick;   // Step 19 — 로비에서 고른 오토 시작 모드
       this.hud.root.visible = true;
       this.vignette.visible = true;
       if (this.hud) { this.hud.hpGhost = 1; this.hud.mpGhost = 1; this.hud._bossGhostP = 1; }
@@ -418,6 +419,7 @@
     /* 로비 [출격] — 고른 캐릭터·스킨으로 전투 메인을 다시 세우고 바로 출격한다 (Step 7) */
     async deployFromLobby(key, skin) {
       if (this.phase !== 'lobby') return false;
+      if (this.lobby && this.lobby.autoPick) this.autoMode = this.lobby.autoPick;   // Step 19 — 로비 오토 시작 모드
       this.deployChar = (key && G.CHARS[key]) ? key : 'kael';
       this.deploySkin = G.CHARS.skins.indexOf(skin) >= 0 ? skin : 'basic';
       if (this.lobby) this.lobby.deployLock = true;

@@ -579,6 +579,41 @@
         };
       },
       hudLayout: () => (game.hud && game.hud.layoutInfo ? game.hud.layoutInfo() : null),
+      /* Step 19 — HUD 가독성 상태: 키 표시·쿨타임·쯤비·협동·페이즈 배지·오토 */
+      hudState: () => {
+        const h = game.hud;
+        if (!h) return null;
+        const box = (o) => {
+          if (!o || o.destroyed || !o.visible || o.alpha <= 0.01) return null;
+          const b = o.getBounds();
+          return { t: typeof o.text === 'string' ? o.text : null, x: +b.x.toFixed(1), y: +b.y.toFixed(1),
+            w: +b.width.toFixed(1), h: +b.height.toFixed(1), a: +o.alpha.toFixed(2) };
+        };
+        const keys = {};
+        Object.keys(h.keyTexts || {}).forEach((k) => { keys[k] = box(h.keyTexts[k]); });
+        const cds = {};
+        Object.keys(h.cdTexts || {}).forEach((k) => { cds[k] = box(h.cdTexts[k]); });
+        const ready = {};
+        Object.keys(h.readyTexts || {}).forEach((k) => { ready[k] = box(h.readyTexts[k]); });
+        const cd = game.cooldowns || {};
+        return {
+          mode: h.mode,
+          keys: keys, cds: cds, ready: ready,
+          cdVals: { skill1: +(cd.skill1 || 0).toFixed(2), skill2: +(cd.skill2 || 0).toFixed(2), dodge: +(game.kael.dodgeCD || 0).toFixed(2) },
+          coop: { glyph: h.coopGlyph.text, label: h.coopLabel.text, ready: h.coopLabel.text === '준비',
+            glyphBox: box(h.coopGlyph), labelBox: box(h.coopLabel),
+            gauge: +(game.coopGauge || 0).toFixed(1), active: +(game.coopActive || 0).toFixed(2) },
+          badge: { t: h.bossPhaseText.text, fill: h.bossPhaseText.style.fill,
+            scale: +h.bossPhaseText.scale.x.toFixed(2), box: box(h.bossPhaseText),
+            alpha: +h.bossPhaseText.alpha.toFixed(2) },
+          bossBar: box(h.bossG),
+          bossName: box(h.bossName),
+          bossHp: box(h.bossHpText),
+          auto: { mode: game.autoMode, label: h.autoModeText.text, box: box(h.autoModeText), btn: h.layoutInfo().buttons.auto },
+          timer: box(h.timerText), area: box(h.areaText), mapLabel: box(h.mapLabel),
+          panel: box(h.panelG),
+        };
+      },
       lobbyLayout: () => (game.lobby && game.lobby.layoutInfo ? game.lobby.layoutInfo() : null),
       hitAt: (x, y) => ({ hud: game.hud && game.hud.ownerAt ? game.hud.ownerAt(x, y) : null }),
       /* ---- Step 10-5 : 카메라 흔들림·줌 펀치·타격 이펙트 ----

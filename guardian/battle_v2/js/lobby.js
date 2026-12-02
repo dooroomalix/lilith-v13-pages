@@ -92,7 +92,10 @@
       stageHit: { x: 424, y: 92, w: 622, h: 362 },
       hintY: 548,
       hintX: 730,
-      sortie: { x: 570, y: 566, w: 320, h: 86 },
+      // Step 19 — 출전 요약(스테이지 보스·보상) + 오토 시작 모드 칩
+      summary: { x: 466, y: 541, w: 540, h: 25 },
+      autoChip: { x: 906, y: 542, w: 94, h: 23 },
+      sortie: { x: 570, y: 570, w: 320, h: 86 },
       rail: { x: 1138, y: 62, w: 126, h: 540, cy0: 118, step: 100, r: 38, dir: 'v' },
       supRow: { y0: 46, step: 66 },
       keyRow: { y0: 52, step: 27 },
@@ -156,6 +159,9 @@
       stageHit: { x: 12, y: stageY - 6, w: w - 24, h: stageH + nameH + 10 },
       hintY,
       hintX: w / 2,
+      // Step 19 — 말풍선과 탭 사이 한 줄: 출전 요약 + 오토 시작 모드 칩
+      summary: { x: m, y: hintY - 6, w: W1, h: 22 },
+      autoChip: { x: m + W1 - 104, y: hintY - 6, w: 104, h: 22 },
       sortie: { x: 24, y: sortieY, w: w - 48, h: sortieH },
       rail: { x: m, y: railY, w: W1, h: railH, cy0: 0, step: Math.min(70, (W1 - 12) / 4), r: Math.max(15, px(21)), dir: 'h' },
       supRow: { y0: px(14), step: Math.round((panelH - px(20)) / 3) },
@@ -199,6 +205,12 @@
       this.controlsOpen = true;
       this.tab = 'support';       // 세로 화면의 지원 편성 / 조작 안내 탭
       this.tips = 0;           // 말풍선 힌트를 몇 번 눌렀는지
+      /* Step 19 — 출전 준비 상태
+         autoPick: 전투에 들어갈 때의 오토 모드(로비에서 고른다. 기본 manual 은 종전과 같다)
+         flash: 선택을 바꿨을 때 그 자리를 잠깐 밝히는 타이머(스테이지·캐릭터·스킨·오토) */
+      this.autoPick = (game && game.autoMode) ? game.autoMode : 'counter';
+      this.flash = { stage: 0, char: 0, skin: 0, auto: 0 };
+      this.summaryFlash = 0;
       this.embers = [];
       this.mists = [];
       this.playLog = [];       // 검증용: 대사·보이스 재생 기록
@@ -225,6 +237,7 @@
       this._buildStage();
       this._buildRail();
       this._buildSortie();
+      this._buildSummary();
       this._buildTabs();
       this._applyTab();
     }
@@ -335,6 +348,9 @@
         return { r: S, bg, num, nm, en, zone, badge, stage: st };
       });
       this._drawStageSel();
+      // 선택 피드백 — 고른 카드 테두리가 은은하게 살아나고, 바꿀 때 한 번 밝게 번진다 (Step 19)
+      this.stageGlowG = new PIXI.Graphics();
+      c.addChild(this.stageGlowG);
     }
 
     _drawStageSel() {
@@ -357,8 +373,9 @@
       });
       const st = G.STAGES[cur] || G.STAGES[0];
       if (this.sortieSub) {
-        this.sortieSub.text = st.order + '스테이지 · ' + st.zones.length + '구역 · 보스 아르카논';
+        this.sortieSub.text = st.order + '스테이지 · ' + st.name;
       }
+      this._updateSummary();
       // 대기실 배경도 고른 스테이지의 공기를 먼저 보여 준다 (성채 = 자줏빛, 결전 = 노을)
       if (this.bgSpr) {
         const t = st.bgTint == null ? 0xffffff : st.bgTint;
@@ -380,8 +397,13 @@
       this._drawStageSel();
       if (changed) {
         const st = G.STAGES[i];
-        this.hintText.text = st.tag;
-        this.hintText.style.fill = 0xffd9a0;
+        this.flash.stage = 0.75;
+        this.summaryFlash = 1.4;
+        this._updateSummary();
+        if (this.hintText) {
+          this.hintText.text = st.tag;
+          this.hintText.style.fill = 0xffd9a0;
+        }
         this._hintRevert = 3.2;
         G.Sfx.ui(true);
       }
@@ -576,10 +598,11 @@
       c.addChild(t);
       this.supportTitle = t;
 
-      const sub = new PIXI.Text({ text: 'SUPPORT  ·  쿨타임이 차면 달려옵니다', style: G.style({ fontSize: 10, fill: COL.dim, letterSpacing: 0.6 }) });
+      const sub = new PIXI.Text({ text: '지원 · 아라 보른 세나', style: G.style({ fontSize: 10, fill: COL.dim, letterSpacing: 0.3 }) });
       sub.anchor.set(1, 0);
       sub.x = R.x + R.w - 18; sub.y = R.y + 22;
       c.addChild(sub);
+      this.supportSub = sub;
       this.supportRows = [];
 
       SUPPORT.forEach((s, i) => {
@@ -839,14 +862,28 @@
       // 힌트 문구
       this.hintText = new PIXI.Text({
         text: '캐릭터를 누르면 대사가 바뀝니다',
-        style: G.style({ fontSize: 11.5, fill: COL.dim, letterSpacing: 0.6 }),
+        style: G.style({ fontSize: P.mode === 'portrait' ? 10 : 10.5, fill: COL.dim, letterSpacing: 0.6 }),
       });
       this.hintText.anchor.set(0.5);
-      this.hintText.x = P.hintX != null ? P.hintX : 730;
-      this.hintText.y = P.hintY;
+      // Step 19 — 세로는 출전 요약 줄이 그 자리를 쓰므로 감춤. 가로는 출격 버튼 왼쪽 빈 자리에 작게 둔다.
+      if (P.mode === 'portrait') {
+        this.hintText.x = P.hintX;
+        this.hintText.y = P.hintY;
+        this.hintText.visible = false;
+      } else {
+        this.hintText.x = 730;
+        this.hintText.y = 684;
+      }
       c.addChild(this.hintText);
 
       this.stageC = c;
+      // 캐릭터를 바꿀 때 이름판이 잠깐 금빛으로 번지는 피드백 (Step 19)
+      this.charFxG = new PIXI.Graphics();
+      this.charFxG.alpha = 0;
+      const NN = P.name;
+      this.charFxG.roundRect(NN.x - 3, NN.y - 3, NN.w + 6, NN.h + 6, 12)
+        .stroke({ width: 2.4, color: COL.goldSoft, alpha: 0.95 });
+      c.addChild(this.charFxG);
     }
 
     /* ---- 5인 선택 레일 ---- */
@@ -902,8 +939,121 @@
         nm.x = cx; nm.y = cy + R.r + 3;
         holder.addChild(nm);
 
-        this.thumbs.push({ holder, sel: selG, nm, cast, cx, cy, spr });
+        // 고른 캐릭터에만 붙는 '출전' 표찰 (가로 레일 — 동료 위에 떠오른다)
+        const tag = new PIXI.Text({
+          text: '출전',
+          style: G.style({ fontSize: 9, fontWeight: '900', fill: 0x1a1206, letterSpacing: 0.4,
+            stroke: { color: COL.goldSoft, width: 3 } }),
+        });
+        tag.anchor.set(0.5, 0.5);
+        tag.x = cx; tag.y = cy - R.r - 12;
+        tag.visible = !horiz && i === this.sel;
+        holder.addChild(tag);
+
+        this.thumbs.push({ holder, sel: selG, nm, cast, cx, cy, spr, tag });
       });
+    }
+
+    /* ---- 출전 요약 + 오토 시작 모드 (Step 19) ----
+       가로·세로 모두 "지금 무엇으로 어디에 나가는가"를 한 줄로 보여 준다.
+       왼쪽: 고른 스테이지의 보스·구역·보상 / 오른쪽: 전투에 들어갈 오토 모드를 고르는 칩. */
+    _buildSummary() {
+      const S = P.summary;
+      const c = new PIXI.Container();
+      this.summaryC = c;
+      this.root.addChild(c);
+
+      const g = new PIXI.Graphics();
+      plate(g, S.x, S.y, S.w, S.h, 9, 0x050d16, 0.74);
+      edge(g, S.x, S.y, S.w, S.h, 9, 0x5f86ad, 0.34, 1.1);
+      gem(g, S.x + 9, S.y + S.h / 2, 3.6, COL.gold, 0.8);
+      c.addChild(g);
+      this.sumBg = g;
+      // 선택 피드백 — 요약 줄이 잠깐 금빛으로 물든다
+      this.sumFlashG = new PIXI.Graphics();
+      this.sumFlashG.alpha = 0;
+      this.sumFlashG.roundRect(S.x, S.y, S.w, S.h, 9).fill({ color: 0x3a2a08, alpha: 0.9 });
+      this.sumFlashG.roundRect(S.x, S.y, S.w, S.h, 9).stroke({ width: 1.6, color: COL.gold, alpha: 0.85 });
+      c.addChild(this.sumFlashG);
+
+      const portrait = P.mode === 'portrait';
+      this.sumText = new PIXI.Text({
+        text: '',
+        style: G.style({ fontSize: portrait ? 9.5 : 11.5, fontWeight: '700',
+          fill: 0xc9dcee, letterSpacing: 0.2 }),
+      });
+      this.sumText.anchor.set(0, 0.5);
+      this.sumText.x = S.x + (portrait ? 14 : 18);
+      this.sumText.y = S.y + S.h / 2;
+      c.addChild(this.sumText);
+
+      // 오토 시작 모드 칩 — 누를 때마다 수동 → 반격 → 완전
+      const A = P.autoChip;
+      this.autoChipBg = new PIXI.Graphics();
+      c.addChild(this.autoChipBg);
+      this.autoChipText = new PIXI.Text({
+        text: '',
+        style: G.style({ fontSize: portrait ? 10 : 11, fontWeight: '900', fill: 0xdff0ff, letterSpacing: 0.2 }),
+      });
+      this.autoChipText.anchor.set(0.5);
+      c.addChild(this.autoChipText);
+      this.autoDot = new PIXI.Graphics();
+      c.addChild(this.autoDot);
+      this._drawAutoChip();
+      this._updateSummary();
+    }
+
+    autoLabel() { return { manual: '수동', counter: '반격', full: '완전' }[this.autoPick] || '수동'; }
+    autoColor() { return { manual: 0xffb0a0, counter: 0x7fd8ff, full: 0x7fe9b0 }[this.autoPick] || 0x7fd8ff; }
+
+    _drawAutoChip() {
+      const A = P.autoChip;
+      const g = this.autoChipBg;
+      const on = this.autoPick !== 'manual';
+      const col = this.autoColor();
+      const hot = this.flash.auto > 0;
+      g.clear();
+      g.roundRect(A.x, A.y, A.w, A.h, 11).fill({ color: on ? 0x0f2a1c : 0x0c1d2f, alpha: hot ? 0.98 : 0.82 });
+      g.roundRect(A.x, A.y, A.w, A.h, 11).stroke({ width: hot ? 2 : 1.3, color: col, alpha: hot ? 0.98 : 0.55 });
+      this.autoDot.clear();
+      this.autoDot.circle(A.x + 12, A.y + A.h / 2, 3.4).fill({ color: col, alpha: 0.95 });
+      this.autoChipText.text = '오토 · ' + this.autoLabel();
+      this.autoChipText.style.fill = col;
+      // 글자는 점 오른쪽에 왼쪽 정렬로 둔다 (칩 폭에 맞춰 가운데 정렬하면 점과 겹친다)
+      this.autoChipText.anchor.set(0, 0.5);
+      this.autoChipText.x = A.x + 21;
+      this.autoChipText.y = A.y + A.h / 2;
+    }
+
+    cycleAutoPick() {
+      const order = ['manual', 'counter', 'full'];
+      const i = order.indexOf(this.autoPick);
+      this.autoPick = order[(i + 1) % order.length];
+      this.flash.auto = 0.7;
+      this._drawAutoChip();
+      this.summaryFlash = 0.9;
+      this._updateSummary();
+      G.Sfx.ui(true);
+      return this.autoPick;
+    }
+
+    _updateSummary() {
+      if (!this.sumText) return;
+      const st = G.STAGES[this.game.stageIndex | 0] || G.STAGES[0];
+      const rw = st.reward ? st.reward.name + ' ×' + st.reward.count : '';
+      const land = P.mode === 'landscape';
+      if (this.summaryFlash > 0) {
+        this.sumText.text = st.order + '스테이지 · ' + st.short + ' 선택';
+        this.sumText.style.fill = 0xffe9b0;
+      } else {
+        this.sumText.text = land
+          ? '보스 ' + G.num(st.bossHp) + ' · ' + st.zones.length + '구역 · 보상 ' + rw
+          : '보스 ' + G.num(st.bossHp) + ' · ' + rw;
+        this.sumText.style.fill = 0xc9dcee;
+      }
+      // 오토 칩 자리만큼 비워 두고 그 안에서만 그린다
+      this.sumText.style.wordWrapWidth = Math.max(80, P.autoChip.x - this.sumText.x - (land ? 10 : 6));
+      this.sumText.style.wordWrap = false;
     }
 
     /* ---- 출격 버튼 ---- */
@@ -988,6 +1138,13 @@
       this._drawSound();
       this._applyControls();
       this._drawStageSel();
+      // 직전 전투의 오토 모드를 이어 받아 칩에 보여 준다 (처음에는 게임 기본 counter)
+      this.autoPick = (this.game && this.game.autoMode) || this.autoPick || 'counter';
+      this.flash.stage = this.flash.char = this.flash.skin = this.flash.auto = 0;
+      this.summaryFlash = 0;
+      if (this.sumFlashG) this.sumFlashG.alpha = 0;
+      this._drawAutoChip();
+      this._updateSummary();
       if (this.resultBadge) {
         const win = this.resultEcho === 'victory';
         this.resultBadge.visible = !!this.resultEcho;
@@ -1038,8 +1195,17 @@
       this.nameText.style.fill = cast.accent;
       this.roleText.text = cast.role + '  ·  ' + (G.CHARS ? G.CHARS.skinName(cast.key, this.skin) : '');
 
-      // 레일 선택 표시
-      this.thumbs.forEach((th, i) => { th.sel.visible = i === this.sel; });
+      // 레일 선택 표시 — 고른 동료는 금빛 이름 + '출전' 표시, 나머지는 가라앉힌다
+      this.thumbs.forEach((th, i) => {
+        const on = i === this.sel;
+        th.sel.visible = on;
+        if (th.nm) {
+          th.nm.text = (on && P.rail.dir !== 'h') ? '출전 · ' + th.cast.name : th.cast.name;
+          th.nm.style.fill = on ? COL.goldSoft : COL.sub;
+          th.nm.alpha = on ? 1 : 0.72;
+        }
+        if (th.tag) th.tag.visible = false;
+      });
       if (this.rigGlow) this.rigGlow.tint = cast.color;
 
       this._applySkins();
@@ -1058,7 +1224,7 @@
         b.g.clear();
         plate(b.g, b.x, b.y, b.w, b.h, 8, on ? 0x241b06 : COL.plate, on ? 0.96 : 0.62);
         edge(b.g, b.x, b.y, b.w, b.h, 8, on ? COL.gold : 0x5f86ad, on ? 0.95 : 0.34, on ? 2 : 1.1);
-        b.t.text = G.CHARS ? G.CHARS.skinName(cast.key, b.skin) : b.skin;
+        b.t.text = (on ? '✓ ' : '') + (G.CHARS ? G.CHARS.skinName(cast.key, b.skin) : b.skin);
         b.t.style.fill = on ? 0xffe9b0 : 0x9fb8d0;
       });
     }
@@ -1072,6 +1238,15 @@
         r.cap.style.fill = out ? 0x8a6f3e : 0xa8c2d8;
         if (r.role) r.role.alpha = out ? 0.4 : 1;
       });
+      // 지원 편성 상태를 헤더에 한 줄로 — 누가 달려오고 누가 빠지는지 바로 보이게 (Step 19)
+      if (this.supportSub) {
+        const names = SUPPORT.filter((s) => s.key !== me).map((s) => s.name);
+        const outName = SUPPORT.filter((s) => s.key === me).map((s) => s.name)[0];
+        this.supportSub.text = names.length ? '지원 · ' + names.join(' ') : '지원 없음';
+        if (outName) this.supportSub.text += '  (' + outName + ' 출전)';
+        this.supportSub.style.fill = names.length ? COL.gold : COL.dim;
+        this.supportSub.alpha = names.length ? 0.95 : 0.7;
+      }
     }
 
     /* 리그 미리보기 — 고른 캐릭터·스킨의 파츠로 그 자리에서 갈아입는다 */
@@ -1111,6 +1286,7 @@
       if (skins.indexOf(skin) < 0) return false;
       if (this.skin === skin) return false;
       this.skin = skin;
+      this.flash.skin = 0.8;
       this._applyChar(false);
       G.Sfx.ui(true);
       return true;
@@ -1148,6 +1324,7 @@
       if (i < 0 || i >= CAST.length) return;
       if (i === this.sel) { this.tapCharacter(); return; }
       this.sel = i;
+      this.flash.char = 0.8;
       this._applyChar(true);
       G.Sfx.ui(true);
     }
@@ -1177,11 +1354,13 @@
         }
       }
       if (inRect(P.keyToggle) && P.mode !== 'portrait') { this.toggleControls(); return true; }
+      if (inRect(P.autoChip)) { this.cycleAutoPick(); return true; }
       for (const b of (this.skinBtns || [])) {
         if (inRect(b)) { this.setSkin(b.skin); return true; }
       }
       if (inRect(P.sortie)) {
-        // 고른 캐릭터·스킨이 그대로 전투 메인으로 출전한다 (Step 7)
+        // 고른 캐릭터·스킨·오토 시작 모드가 그대로 전투로 넘어간다 (Step 7 · Step 19)
+        this.game.autoMode = this.autoPick;
         this.game.deployFromLobby(CAST[this.sel].key, this.skin);
         return true;
       }
@@ -1198,6 +1377,35 @@
     update(dt) {
       this.t += dt;
       const t = this.t;
+
+      /* Step 19 — 선택 피드백 타이머 · 요약 줄/오토 칩 밝기 */
+      ['stage', 'char', 'skin', 'auto'].forEach((k) => {
+        if (this.flash[k] > 0) this.flash[k] = Math.max(0, this.flash[k] - dt);
+      });
+      if (this.summaryFlash > 0) {
+        this.summaryFlash -= dt;
+        if (this.summaryFlash <= 0) { this.summaryFlash = 0; this._updateSummary(); }
+      }
+      if (this.sumFlashG) this.sumFlashG.alpha = this.summaryFlash > 0 ? Math.min(0.55, this.summaryFlash * 0.5) : 0;
+      if (this.stageGlowG && this.stagePills) {
+        const p = this.stagePills[this.game.stageIndex | 0];
+        const g = this.stageGlowG;
+        g.clear();
+        if (p) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+          const hot = this.flash.stage > 0 ? this.flash.stage / 0.75 : 0;
+          g.roundRect(p.r.x - 2, p.r.y - 2, p.r.w + 4, p.r.h + 4, 13)
+            .stroke({ width: 2, color: 0xffe9b0, alpha: 0.10 + 0.14 * pulse + 0.55 * hot });
+        }
+      }
+      if (this.charFxG) {
+        this.charFxG.alpha = this.flash.char > 0 ? Math.min(1, this.flash.char / 0.8) : 0;
+      }
+      if (this.autoChipBg) {
+        const hot = this.flash.auto > 0;
+        this.autoChipText.alpha = hot ? 1 : 0.86;
+        if (hot !== this._autoHot) { this._autoHot = hot; this._drawAutoChip(); }
+      }
 
       // 배경 호흡
       if (this.bgSpr) {
@@ -1356,6 +1564,17 @@
         skinBar: r(P.skins),
         rail: r(P.rail),
         hint: { x: +this.hintText.x.toFixed(1), y: +this.hintText.y.toFixed(1) },
+        summary: r(P.summary),
+        autoChip: r(P.autoChip),
+        sumText: this.sumText ? (() => {
+          const b = this.sumText.getBounds();
+          return { t: this.sumText.text, x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
+        })() : null,
+        tag: (this.thumbs[this.sel] && this.thumbs[this.sel].nm) ? (() => {
+          const tb = this.thumbs[this.sel].nm;
+          const b = tb.getBounds();
+          return { t: tb.text, vis: true, x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
+        })() : null,
         title: { x: 26, y: 8 },
       };
     }
@@ -1391,6 +1610,17 @@
         stageCount: G.STAGES.length,
         resultEcho: this.resultEcho || null,
         resultBadge: this.resultBadge && this.resultBadge.visible ? this.resultBadge.text : null,
+        // ---- Step 19 : 선택 상태·요약 ----
+        autoPick: this.autoPick,
+        autoChip: this.autoChipText ? this.autoChipText.text : null,
+        summary: this.sumText ? this.sumText.text : null,
+        summaryFlash: +this.summaryFlash.toFixed(2),
+        flash: { stage: +this.flash.stage.toFixed(2), char: +this.flash.char.toFixed(2),
+          skin: +this.flash.skin.toFixed(2), auto: +this.flash.auto.toFixed(2) },
+        selectedTag: (this.thumbs[this.sel] && this.thumbs[this.sel].nm) ? this.thumbs[this.sel].nm.text.indexOf('출전') >= 0 : false,
+        selectedName: (this.thumbs[this.sel] && this.thumbs[this.sel].nm) ? this.thumbs[this.sel].nm.text : null,
+        skinTags: (this.skinBtns || []).map((b) => b.t.text),
+        supportSub: this.supportSub ? this.supportSub.text : null,
         log: this.playLog.slice(-6),
       };
     }

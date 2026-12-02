@@ -107,7 +107,7 @@
         this.nameText, this.classText, this.hpNum, this.mpNum]);
       put(this.gArea, [this.rightG, this.areaText, this.timerText]);
       put(this.gMap, [this.minimapG, this.minimapDots, this.mapLabel]);
-      put(this.gBoss, [this.bossG, this.bossName, this.bossHpText, this.bossPhaseText]);
+      put(this.gBoss, [this.bossG, this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
       put(this.gJoy, [this.joyG]);
       put(this.gPrompt, [this.promptText, this.phaseText]);
       put(this.gCombo, [this.comboText, this.comboSub]);
@@ -118,6 +118,12 @@
       if (jg) this.gBtn.jump.addChild(jg);
       Object.keys(this.cdTexts || {}).forEach((k) => {
         if (this.gBtn[k]) this.gBtn[k].addChild(this.cdTexts[k]);
+      });
+      Object.keys(this.keyTexts || {}).forEach((k) => {
+        if (this.gBtn[k]) this.gBtn[k].addChild(this.keyTexts[k]);
+      });
+      Object.keys(this.readyTexts || {}).forEach((k) => {
+        if (this.gBtn[k]) this.gBtn[k].addChild(this.readyTexts[k]);
       });
     }
 
@@ -192,14 +198,15 @@
       root.addChild(this.bossG);
       this.bossName = this._text('bossname', '', G.style({ fontSize: 18, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 2, stroke: { color: 0x2a0408, width: 5 } }), root);
       this.bossName.anchor.set(0.5, 0);
-      this.bossName.x = 636; this.bossName.y = 42;
+      this.bossName.x = 636; this.bossName.y = 36;
       this.bossHpText = this._text('bosshp', '', G.style({ fontSize: 12, fill: 0xffd7dc, fontWeight: '800', stroke: { color: 0x2a0408, width: 3 } }), root);
       this.bossHpText.anchor.set(1, 0.5);
       this.bossHpText.x = 908; this.bossHpText.y = 92;
-      // Step 9-2: 보스 페이즈 배지 (P1 / P2) — 보스 바 안쪽 왼쪽에 붙는다
-      this.bossPhaseText = this._text('bossphase', 'P1', G.style({ fontSize: 17, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 1, stroke: { color: 0x2a0408, width: 4 } }), root);
-      this.bossPhaseText.anchor.set(0, 0.5);
-      this.bossPhaseText.x = 374; this.bossPhaseText.y = 81;
+      // Step 9-2: 보스 페이즈 배지 (P1 / P2 / P3) — 보스 바 왼쪽 위에 단계 점과 함께 붙는다 (Step 19 보강)
+      this.bossPhaseText = this._text('bossphase', 'P1', G.style({ fontSize: 18, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 1, stroke: { color: 0x2a0408, width: 4 } }), root);
+      this.bossPhaseText.anchor.set(0.5);
+      this.bossPhaseText.x = 384;
+      this.bossPhaseText.y = 51;
       this.bossPhaseText.alpha = 0;
 
       // ---- 조이스틱 ----
@@ -213,21 +220,48 @@
       root.addChild(this.btnFx);
       this.cdTexts = {};
       ['skill1', 'skill2', 'dodge'].forEach((k) => {
-        this.cdTexts[k] = this._text('cd_' + k, '', G.style({ fontSize: 16, fill: 0xffffff, fontWeight: '900', stroke: { color: 0x001018, width: 4 } }), root);
+        this.cdTexts[k] = this._text('cd_' + k, '', G.style({ fontSize: 17, fill: 0xffffff, fontWeight: '900', stroke: { color: 0x001018, width: 4.5 } }), root);
         this.cdTexts[k].anchor.set(0.5);
         this.cdTexts[k].visible = false;
       });
+      /* Step 19 — 버튼마다 키 표시판과 '준비' 표시
+         쿨타임 중에는 남은 초(카운트 숫자)가, 다 되면 '준비'가 버튼 아래에 뜬다. */
+      this.keyTexts = {};
+      [['attack', 'J', 0, 38, 14], ['skill1', 'K', 0, 27, 13], ['skill2', 'L', 0, 27, 13],
+        ['dodge', 'Shift', 0, 24, 9.5], ['potion', 'Q', 0, 21, 11.5], ['jump', 'Space', 0, 19, 8.5]]
+        .forEach(([key, label, dx, dy, sz]) => {
+          const b = this.buttons[key];
+          const t = this._text('key_' + key, label, G.style({ fontSize: sz, fontWeight: '900', fill: 0xbfe0ff,
+            stroke: { color: 0x001018, width: 3 }, letterSpacing: 0.2 }), root);
+          t.anchor.set(0.5);
+          t.x = b.x + dx; t.y = b.y + dy;
+          t.alpha = 0.86;
+          this.keyTexts[key] = t;
+        });
+      this.readyTexts = {};
+      ['skill1', 'skill2', 'dodge'].forEach((k) => {
+        const b = this.buttons[k];
+        const t = this._text('ready_' + k, '준비', G.style({ fontSize: 10, fontWeight: '900', fill: 0x9fffc0,
+          stroke: { color: 0x022a14, width: 3 }, letterSpacing: 0.4 }), root);
+        t.anchor.set(0.5);
+        t.x = b.x; t.y = b.y + b.r + 9;
+        t.visible = false;
+        this.readyTexts[k] = t;
+      });
       this.autoText = this._text('auto', 'AUTO', G.style({ fontSize: 20, fill: 0xeaf6ff, fontWeight: '900', letterSpacing: 1 }), root);
       this.autoText.anchor.set(0.5);
-      this.autoModeText = this._text('automode', '반격만 수동', G.style({ fontSize: 12, fill: 0xa9c9e8, fontWeight: '800' }), root);
+      this.autoModeText = this._text('automode', '반격만 수동', G.style({ fontSize: 12.5, fill: 0xa9c9e8, fontWeight: '900', stroke: { color: 0x001018, width: 3 } }), root);
       this.autoModeText.anchor.set(0.5);
+      // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
+      this.bossPips = new PIXI.Graphics();
+      root.addChild(this.bossPips);
 
       // ---- 리아 협동 버튼 (R / C · 터치) — 게이지 링 ----
       this.coopGlyph = this._text('coopglyph', 'R', G.style({ fontSize: 20, fill: 0xfff2c8, fontWeight: '900', stroke: { color: 0x3a2404, width: 4 } }), root);
       this.coopGlyph.anchor.set(0.5);
       this.coopGlyph.x = this.buttons.coop.x;
       this.coopGlyph.y = this.buttons.coop.y - 3;
-      this.coopLabel = this._text('cooplabel', '협동', G.style({ fontSize: 11, fill: 0xa9c9e8, fontWeight: '800', letterSpacing: 0.5 }), root);
+      this.coopLabel = this._text('cooplabel', '협동', G.style({ fontSize: 12, fill: 0xa9c9e8, fontWeight: '900', letterSpacing: 0.5, stroke: { color: 0x001018, width: 3 } }), root);
       this.coopLabel.anchor.set(0.5, 0);
       this.coopLabel.x = this.buttons.coop.x;
       this.coopLabel.y = this.buttons.coop.y + this.buttons.coop.r + 2;
@@ -364,7 +398,7 @@
       }
       // 상단: 상태 판 → 지역·타이머 → 미니맵
       const statusTop = padY;
-      const status = this._at(2, statusTop, st, 14, 12);
+      const status = this._at(6, statusTop, st, 14, 12);
       const areaX0 = w - 4 - 376 * st2;
       const areaY0 = statusTop + 96 * st + 6;
       const area = this._at(areaX0, areaY0, st2, 892, 8);
@@ -401,7 +435,9 @@
       place('skill2', w - 204 * k, h - 234 * ky, 34 * k, 41);
       place('coop', w - 88 * k, h - 240 * ky, 32 * k, 40);
       place('auto', w - 314 * k, h - 286 * ky, 0.8 * k, 1);
-      place('judge', w - 135 * k, h - 300 * ky, Math.min(1, k * 1.02), 1);
+      // 판정 토글은 세로에서 보스 바·미니맵과 부딪치지 않는 왼쪽 빈 줄에 따로 둔다 (Step 19)
+      const judgeY = areaY0 + 44 * st2 + 36;
+      place('judge', 58 * (w / 390), judgeY, Math.min(1, k * 1.02), 1);
       return { viewW: w, viewH: h, band, status, area, map, boss, joy, combo, prompt, buff, btn, box: { st, st2, sm, sb, k, ky } };
     }
 
@@ -602,9 +638,9 @@
       ag.moveTo(ix - 8, iy + 8).lineTo(ix + 8, iy - 8).stroke({ width: 3, color: 0xdff0ff, alpha: 0.92 });
       ag.moveTo(ix - 10, iy + 3).lineTo(ix - 2, iy + 11).stroke({ width: 2, color: 0xdff0ff, alpha: 0.7 });
       this.autoText.x = a.x + 16;
-      this.autoText.y = a.y - 6;
+      this.autoText.y = a.y - 8;
       this.autoModeText.x = a.x + 16;
-      this.autoModeText.y = a.y + 17;
+      this.autoModeText.y = a.y + 16;
 
       // 판정 표시 토글 (Step 10-2) — 2.5D 히트박스·피격 박스를 화면에 그린다. H 키와 같은 상태
       const jg = this.btnGfx.judge;
@@ -827,16 +863,32 @@
         this.bossHpText.text = `${G.num(game.boss.hp)} / ${G.num(game.boss.hpMax)}`;
         this.bossHpText.alpha = 1;
         this.bossHpText.y = 92;
-        // 페이즈 배지 — 2페이즈는 붉게, 살아 있는 동안만
+        // 페이즈 배지 — P1/P2/P3 색·단계 점·전환 시 한 번 튀는 피드백 (Step 19)
         const ph = game.boss.phaseKey || 'P1';
         if (this.bossPhaseText.text !== ph) this.bossPhaseText.text = ph;
-        this.bossPhaseText.style.fill = ph === 'P2' ? 0xff8a99 : 0xffe9a8;
+        const col = ph === 'P3' ? 0x8fe8ff : ph === 'P2' ? 0xff8a99 : 0xffe9a8;
+        this.bossPhaseText.style.fill = col;
         this.bossPhaseText.alpha = 1;
+        if (this._badgeKey !== ph) { this._badgeKey = ph; this._badgeT = 0.55; }
+        if (this._badgeT > 0) this._badgeT = Math.max(0, this._badgeT - dt);
+        const bs = 1 + 0.45 * (this._badgeT / 0.55);
+        this.bossPhaseText.scale.set(bs, bs);
+        // 배지 판·단계 점은 보스 바를 그리는 이 그래픽에 함께 그림
+        this.bossG.roundRect(358, 40, 52, 22, 7).fill({ color: 0x140a06, alpha: 0.92 });
+        this.bossG.roundRect(358, 40, 52, 22, 7).stroke({ width: 1.6, color: col, alpha: 0.95 });
+        const total = (game.boss.phases && game.boss.phases.length) || 2;
+        const idx = game.boss.phaseIdx | 0;
+        for (let i = 0; i < total; i++) {
+          const px2 = 420 + i * 11;
+          diamond(this.bossG, px2, 51, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
+        }
+        this.bossPips.visible = false;      // 판은 bossG 에 그린다 (한 그룹으로 정렬) 
       } else {
         this.bossName.alpha = 0;
         this.bossHpText.alpha = 0;
         this.bossPhaseText.alpha = 0;
         this._bossGhostP = 1;
+        this._badgeKey = null;
       }
 
       // 콤보
@@ -888,6 +940,18 @@
           fx.closePath();
           fx.fill({ color: 0x02060c, alpha: 0.55 });
         } else t2.visible = false;
+        // 준비 여부 — 다 되면 버튼 아래에 초록 '준비', 키 표시도 밝아진다 (Step 19)
+        const rt = this.readyTexts[key];
+        if (rt) {
+          const ready = cur <= 0;
+          rt.visible = ready;
+          if (ready) rt.alpha = 0.86 + 0.14 * Math.sin(game.time * 4 + (key === 'skill2' ? 1.4 : 0));
+        }
+        const kt = this.keyTexts[key];
+        if (kt) {
+          kt.style.fill = cur > 0 ? 0x88a4c0 : 0xdff2ff;
+          kt.alpha = cur > 0 ? 0.62 : 0.95;
+        }
       };
       sweepCd('skill1', b.skill1, cd.skill1, game.skillMax.skill1);
       sweepCd('skill2', b.skill2, cd.skill2, game.skillMax.skill2);
@@ -988,7 +1052,8 @@
       this.coopGlyph.style.fill = active ? 0xfff6e0 : ready ? 0xfff2c8 : 0xbcd0e8;
       const sub = active ? '협동 중' : ready ? '준비' : (cooling ? '대기' : Math.round(p * 95) + '%');
       if (this.coopLabel.text !== sub) this.coopLabel.text = sub;
-      this.coopLabel.style.fill = active ? 0xffe9a8 : ready ? 0xffd166 : 0x8fa8c4;
+      this.coopLabel.style.fill = active ? 0xffe9a8 : ready ? 0xffe9a8 : 0x9fb8d0;
+      this.coopLabel.alpha = active || ready ? 1 : 0.9;
     }
 
     _drawAuto(game) {
