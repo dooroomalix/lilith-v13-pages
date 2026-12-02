@@ -16,7 +16,7 @@
 
 ### 2. 공개 배포 트리 최종 감사
 - 개발용 파일 **0건**: `rigstage.html`·`XMAS_BUILD_NOTES.md`·`tools_*`·`*_raw.png`·`rig/_seg`·`rig/src` (배포 세트 본편 152 · 외전 180파일 전수 확인, 실제 URL도 404).
-- 미참조 파일 0 · 중복 해시 0 — 본편 **152파일 16.61MB**, 외전 **180파일 21.07MB**(Step 21 다이어트 유지).
+- 미참조 파일 0 · 중복 해시 0 — 본편 **152파일 16.62MB**, 외전 **180파일 21.07MB**(Step 21 다이어트 유지).
 - `node --check` 본편 **14/14** · 외전 **16/16**, 타사 게임명 0 · 디버그 표기(`TODO`·`console.log`·`검증용` 등) 0 — 본편 54 · 외전 63파일 문자열 리터럴 전수.
 - 공개 트리 ↔ 워크스페이스 SSOT **바이트 동일(드리프트 0)**.
 
@@ -29,7 +29,7 @@
 
 ### 4. 공식 배포·라이브
 - 커밋 **`b78ac23`**(부모 `3178158`) — `guardian/battle_v2/`·`guardian/battle_v2_xmas/` **6파일 +40/−40**(`index.html`·`js/{stages,util}.js` · 외전 `index.html`·`js/{util,xmas}.js`), 다른 경로 변경 0건.
-- GitHub Actions `pages build and deployment` run **`46875958065` success**.
+- GitHub Actions `pages build and deployment` run **`46875958065` success**. 문서 커밋 **`3f461a8`** → run **`46877145184` success** — **최종 라이브 트리 `3f461a8`**(코드 `b78ac23`과 동일).
 - 라이브 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` = **`v5.21.0-build610`** — `verify_workflow_step22.py --live` **54/54 ALL PASS**(본편 20 · 외전·반응형 19 · 정적 15).
 - 라이브 외전 `…/guardian/battle_v2_xmas/` = **`XMAS-2.7.7-build107`** — 쿼리 17개 `r=16`, 첫 로딩 2.0s · 71요청, 4xx/실패 0.
 - **Step 21 회귀 재실행(로컬)** — 새 빌드에서 `verify_workflow_step21.py` **51/51**(23·14·14)로 기존 게이트도 그대로 통과.
