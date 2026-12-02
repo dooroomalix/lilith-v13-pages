@@ -151,6 +151,8 @@
     const active = new Map();
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      // Step 16: 모바일 첫 터치에서 오디오 잠금을 확실히 푼다(대기 중 BGM·보이스 재시도 포함)
+      G.Sfx.resume('pointer');
       const p = localPos(e);
       active.set(e.pointerId, p);
       game.handlePointerDown(p.x, p.y, e.pointerId);
@@ -480,6 +482,14 @@
       voiceInfo: () => G.Sfx.voiceInfo(),
       voicePlay: (n, o) => G.Sfx.playVoice(n, o || {}),
       voiceMute: () => G.Sfx.toggleMute(),
+      // ---- Step 16 : 오디오 믹스·잠금 해제·백그라운드 복귀 검증 훅 ----
+      audioState: () => G.Sfx.audioState(),
+      audioUnlock: (via) => G.Sfx.resume(via || 'debug'),
+      audioBgm: () => G.Sfx.bgmInfo(),
+      audioBackground: (via) => G.Sfx._onBackground(via || 'debug'),
+      audioForeground: (via) => G.Sfx._onForeground(via || 'debug'),
+      audioRetryVoice: () => G.Sfx._retryPendingVoice(),
+      voiceDuration: (n) => G.Sfx.voiceDuration(n),
       bossTrip: (sec) => { if (game.boss) { game.boss.tripT = sec || 1.05; game.boss.flusteredT = sec || 1.05; } return game.boss ? game.boss.tripT : null; },
       forceIdle: () => { if (game.kael) { game.kael.state = 'idle'; game.kael.stateT = 0; } },
       attack: () => game.hud.input.attack = true,

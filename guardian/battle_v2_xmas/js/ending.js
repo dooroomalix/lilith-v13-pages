@@ -356,8 +356,12 @@
 
     voice(name, text, dur, vol) {
       const ok = G.Sfx && G.Sfx.playVoice ? G.Sfx.playVoice(name, { min: 0, chance: 1, pri: 8, maxCh: 3, vol: vol }) : false;
-      if (text) this.say('노엘', text, dur);
-      this.voiceLog.push({ t: +this.t.toFixed(2), name, ok: !!ok });
+      // Step 16 — 자막이 음성보다 먼저 사라지지 않게 파일 길이를 읽어 자막 시간을 늘린다.
+      //   (비명 2.64초인데 자막 1.35초이던 불일치 → 음성 끝 + 0.5초)
+      const vd = (G.Sfx && G.Sfx.voiceDuration) ? G.Sfx.voiceDuration(name) : 0;
+      const secs = Math.max(dur || 0, vd > 0 ? vd + 0.5 : 0);
+      if (text) this.say('노엘', text, secs);
+      this.voiceLog.push({ t: +this.t.toFixed(2), name, ok: !!ok, len: +vd.toFixed(2), sub: +secs.toFixed(2) });
       return ok;
     }
 

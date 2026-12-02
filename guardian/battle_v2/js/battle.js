@@ -286,6 +286,8 @@
     /* 필드에 남은 전투 요소를 모두 걷어낸다 — 재도전·로비 복귀 공통 */
     _teardownBattle() {
       this._clearOverlay();
+      // Step 16: 판을 넘길 때 남은 보이스·더킹 곡선을 끊는다(다음 화면 볼륨이 흘러 보이지 않게)
+      if (G.Sfx.resetMix) G.Sfx.resetMix();
       this.overlay.alpha = 1;
       // 2.5D 디버그 박스는 판을 넘기지 않는다
       this.debugBoxes = false;
@@ -744,7 +746,7 @@
 
     /* ---------------- 입력 ---------------- */
     handlePointerDown(x, y, id) {
-      G.Sfx.resume();
+      G.Sfx.resume('pointer');
       if (this.introC) {
         this._dismissIntro();
         return;
@@ -2102,6 +2104,8 @@
     /* ---------------- 메인 루프 ---------------- */
     update(realDt) {
       this.time += realDt;
+      // Step 16 — 오디오 더킹·기저 볼륨 램프를 게임 프레임에 맞춰 굴린다(로비에서도)
+      if (G.Sfx && G.Sfx.mixTick) G.Sfx.mixTick(realDt);
 
       if (this.introFade) {
         this.introT += realDt;

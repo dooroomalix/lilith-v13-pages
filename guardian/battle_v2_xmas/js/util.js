@@ -3,7 +3,7 @@
  */
 window.G = window.G || {};
 
-G.VERSION = 'XMAS-2.7.3-build103';
+G.VERSION = 'XMAS-2.7.4-build104';
 G.ASSET_V = 'axmas2.7.3';   // 이미지/시트 캐시 무효화용 (에셋을 갱신하면 올린다 — Step 15에서 리그 가중치 합 정규화)
 G.W = 1280;
 G.H = 720;

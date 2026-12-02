@@ -115,6 +115,8 @@
     const active = new Map();
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      // Step 16: 모바일 첫 터치에서 오디오 잠금을 확실히 푼다(대기 중 BGM·보이스 재시도 포함)
+      G.Sfx.resume('pointer');
       const p = localPos(e);
       active.set(e.pointerId, p);
       // 화면 가장자리 밖으로 손가락이 이동해도 드래그/해제 이벤트를 받는다.
@@ -293,6 +295,13 @@
       feelLog: () => game.feelLog.slice(),
       clearFeelLog: () => { game.feelLog.length = 0; },
       audioState: () => G.Sfx.mixState(),
+      // ---- Step 16 : 오디오 믹스·잠금 해제·백그라운드 복귀 검증 훅 ----
+      audioInfo: () => G.Sfx.mixState(),
+      audioUnlock: (via) => G.Sfx.resume(via || 'debug'),
+      audioReset: (base) => G.Sfx.resetMix(base),
+      audioBackground: (via) => G.Sfx._onBackground(via || 'debug'),
+      audioForeground: (via) => G.Sfx._onForeground(via || 'debug'),
+      audioRetryVoice: () => G.Sfx._retryPendingVoice(),
       supportCd: (sec) => { Object.keys(game.support.ally).forEach((k) => { game.support.ally[k].cd = Math.max(0, sec); }); },
       setKaelHp: (ratio) => { game.kael.hp = Math.max(1, Math.round(game.kael.hpMax * ratio)); },
       attack: () => game.hud.input.attack = true,

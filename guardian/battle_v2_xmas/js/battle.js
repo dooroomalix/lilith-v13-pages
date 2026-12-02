@@ -465,6 +465,12 @@
     }
 
     /* 노엘·카엘 대사 — 하단 자막 패널(구어체 한 줄) */
+    /* Step 16 — 보이스 파일 길이에 맞춰 자막 노출 시간을 늘린다(음성 잘림 방지) */
+    _voiceDur(name, base) {
+      const vd = (G.Sfx && G.Sfx.voiceDuration) ? G.Sfx.voiceDuration(name) : 0;
+      return Math.max(base || 0, vd > 0 ? vd + 0.6 : 0);
+    }
+
     dialogueLine(name, text, dur = 2.6) {
       if (!text) return;
       if (this.dialogueC) {
@@ -765,7 +771,7 @@
         this.bossSpawned = true;
         if (G.Sfx.playVoice) G.Sfx.playVoice('boss_roar');
         if (G.Xmas.ON) {
-          this.dialogueLine('노엘', G.Xmas.noel.appear, 3.4);
+          this.dialogueLine('노엘', G.Xmas.noel.appear, this._voiceDur('noel_intro', 3.4));
           if (G.Sfx.playVoice) G.Sfx.playVoice('noel_intro', { min: 0, chance: 1 });
         }
         this.fx.shockRing(820, G.GROUND_Y - 10, bc, 300, 0.9);
@@ -844,7 +850,7 @@
       this.fx.sparkBurst(boss.x - 30, boss.centerY, 0xffb0c0, 46, 780);
       this.fx.debris(boss.x - 40, boss.y, 14, 0x8a1f3a, 1.2);
       this.showPrompt(D.label + ' · 무너진 산타', 0xff8fa8, 2.0);
-      this.after(1.1, () => this.dialogueLine('노엘', D.cut.line, 3.4));
+      this.after(1.1, () => this.dialogueLine('노엘', D.cut.line, this._voiceDur(D.voices.skill1, 3.4)));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice(D.voices.skill1, { min: 0, chance: 1, pri: 6 });
     }
@@ -871,7 +877,7 @@
       this.fx.sparkBurst(boss.x - 20, boss.centerY, 0xd9c2ff, 64, 900);
       this.fx.cinematicCross();
       this.showPrompt('각성 · 노엘', 0xb98bff, 2.4);
-      this.after(1.3, () => this.dialogueLine('노엘', A.cut.line, 3.6));
+      this.after(1.3, () => this.dialogueLine('노엘', A.cut.line, this._voiceDur(A.voice, 3.6)));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice(A.voice, { min: 0, chance: 1, pri: 6 });
       this.after(2.0, () => { if (boss && boss.alive) boss.finishAwaken(); });
@@ -908,7 +914,7 @@
       this.fx.shockRing(boss.x, boss.y - 8, 0xff2a3a, 640, 0.95);
       this.fx.burst(boss.x - 40, boss.centerY, { color: 0xc21f36, core: 0xffe0e6, rays: 24, length: 320, width: 12, dur: 0.4 });
       this.showPrompt('광폭화 · 자해 + 공격 속도 +200%', 0xff6a7e, 2.4);
-      this.after(1.2, () => this.dialogueLine('노엘', B.cut.line, 3.6));
+      this.after(1.2, () => this.dialogueLine('노엘', B.cut.line, this._voiceDur(B.voice, 3.6)));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice(B.voice, { min: 0, chance: 1, pri: 6 });
     }
@@ -1272,7 +1278,7 @@
         this.fx.bellShock(boss.x, boss.y, { color: 0x7fc4ff, r: 430, dur: 0.95 });
       }
       this.showPrompt(PH.label + ' 돌입', idx >= 2 ? 0xff8a99 : 0xffd166, 1.8);
-      this.after(1.25, () => this.dialogueLine('노엘', PH.cut.line, 3.2));
+      this.after(1.25, () => this.dialogueLine('노엘', PH.cut.line, this._voiceDur(idx >= 2 ? 'noel_skill3' : 'noel_skill2', 3.2)));
       G.Sfx.bossRoar();
       if (G.Sfx.playVoice) G.Sfx.playVoice('boss_roar', { min: 0, chance: 1 });
       if (G.Sfx.playVoice) G.Sfx.playVoice(idx >= 2 ? 'noel_skill3' : 'noel_skill2', { min: 0, chance: 1, pri: 5 });
@@ -1499,6 +1505,8 @@
     /* ---------------- 메인 루프 ---------------- */
     update(realDt) {
       this.time += realDt;
+      // Step 16 — 오디오 더킹·기저 볼륨 램프를 게임 프레임에 맞춰 굴린다(로비·엔딩에서도)
+      if (G.Sfx && G.Sfx.mixTick) G.Sfx.mixTick(realDt);
 
       if (this.introFade) {
         this.introT += realDt;

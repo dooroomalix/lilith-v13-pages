@@ -982,14 +982,15 @@
         this.resultBadge.style.fill = win ? 0xffd166 : 0xff8091;
       }
       // 로비는 전투보다 조용하게 — BGM 을 낮춰 깔고, 출격하면 원래대로 올린다
-      G.Sfx.bgmVolume = 0.22;
-      if (G.Sfx.bgm && !G.Sfx.muted) G.Sfx.bgm.volume = 0.22;
+      // Step 16: 뚝 끊지 않고 0.35초 램프로 내린다(더킹·램프는 audio.js 가 한 곳에서 관리)
+      if (G.Sfx.setBgmBase) G.Sfx.setBgmBase(G.Sfx.mix.bgmLobby, 0.35);
+      else { G.Sfx.bgmVolume = 0.22; if (G.Sfx.bgm && !G.Sfx.muted) G.Sfx.bgm.volume = 0.22; }
     }
 
     exit() {
       this.root.visible = false;
-      G.Sfx.bgmVolume = 0.38;
-      if (G.Sfx.bgm && !G.Sfx.muted) G.Sfx.bgm.volume = 0.38;
+      if (G.Sfx.setBgmBase) G.Sfx.setBgmBase(G.Sfx.mix.bgm, 0.35);
+      else { G.Sfx.bgmVolume = 0.38; if (G.Sfx.bgm && !G.Sfx.muted) G.Sfx.bgm.volume = 0.38; }
     }
 
     /* ================================================================ 캐릭터 · 스킨 · 대사 */
