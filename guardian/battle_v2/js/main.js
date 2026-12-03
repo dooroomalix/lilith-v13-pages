@@ -154,14 +154,15 @@
         }
         return;
       }
-      if (k === 'j' && !e.repeat) game.hud.input.attack = true;
-      if (k === ' ' && !e.repeat) game.hud.input.jump = true;
-      if (k === 'ArrowUp' && !e.repeat) game.hud.input.jump = true;
-      if (k === 'k' && !e.repeat) game.hud.input.skill1 = true;
-      if (k === 'l' && !e.repeat) game.hud.input.skill2 = true;
+      /* Step 24 — 키보드 입력에도 그림이 눌린다 (터치 버튼과 같은 피드백) */
+      const pressBtn = (key) => { if (game.hud.buttons[key]) game.hud.buttons[key].press = 0.16; };
+      if (k === 'j' && !e.repeat) { game.hud.input.attack = true; pressBtn('attack'); }
+      if ((k === ' ' || k === 'ArrowUp') && !e.repeat) { game.hud.input.jump = true; pressBtn('jump'); }
+      if (k === 'k' && !e.repeat) { game.hud.input.skill1 = true; pressBtn('skill1'); }
+      if (k === 'l' && !e.repeat) { game.hud.input.skill2 = true; pressBtn('skill2'); }
       if ((k === 'r' || k === 'c') && !e.repeat) game.hud.input.coop = true;   // 리아 협동 (Step 4-3)
-      if (k === 'q' && !e.repeat) game.hud.input.potion = true;
-      if (k === 'Shift' && !e.repeat) game.hud.input.dodge = true;
+      if (k === 'q' && !e.repeat) { game.hud.input.potion = true; pressBtn('potion'); }
+      if (k === 'Shift' && !e.repeat) { game.hud.input.dodge = true; pressBtn('dodge'); }
       if (k === 'h' && !e.repeat) game.toggleDebugBoxes();      // 2.5D 판정 박스 (기본 OFF)
       // 길게 누르는 동안 keydown 반복으로 토글이 여러 번 실행되지 않도록 제한
       if (!e.repeat) {
@@ -188,6 +189,8 @@
       for (const key of ['attack', 'skill1', 'skill2', 'dodge', 'potion', 'jump', 'auto', 'pause', 'mute', 'coop', 'judge']) {
         game.hud.input[key] = false;
       }
+      // Step 24 — 좌우 이동 아치 버튼도 떨어뜨린다 (눌림 그림·걷기 유지 방지)
+      if (game.hud.hold) { game.hud.hold.left = null; game.hud.hold.right = null; }
     }
     window.addEventListener('blur', releaseHeldInputs);
     document.addEventListener('visibilitychange', () => {
@@ -259,7 +262,12 @@
       step: (n = 60, dt = 1 / 60) => { for (let i = 0; i < n; i++) game.update(dt); },
       render: () => app.renderer.render(app.stage),
       setAutoMode: (m) => { game.autoMode = m; },
-      press: (k) => { game.hud.input[k] = true; },
+      press: (k) => {
+        game.hud.input[k] = true;
+        /* Step 24 — 키보드 입력에도 그림이 눌린다 (터치와 같은 피드백) */
+        const b = game.hud.buttons;
+        if (b && b[k]) b[k].press = 0.16;
+      },
       killBoss: () => { if (game.boss) { game.stats.damage += Math.round(game.boss.hp); game.boss.takeDamage(99999, { crit: true }); } },
       forceBoss: () => game.enterBossPhase(),
       // ---- Step 9-2 : 보스 2페이즈 ----
@@ -515,6 +523,28 @@
             mode: game.autoMode, on: game.autoMode !== 'manual',
             art: box(h.autoArt),
             tex: autoTex === tex.uiAutoOn ? 'on' : (autoTex === tex.uiAutoOff ? 'off' : null),
+          },
+          /* Step 24 — 전투·이동 버튼 그림 상태 (실제 입력·쿨타임·이동 연동) */
+          btns: {
+            attack: h.artBtns && h.artBtns.attack ? h.artBtns.attack.sprite.texture === tex.uiAttackPressed ? 'pressed'
+              : (h.artBtns.attack.sprite.texture === tex.uiAttackNormal ? 'normal' : null) : null,
+            jump: h.artBtns && h.artBtns.jump ? h.artBtns.jump.sprite.texture === tex.uiJumpPressed ? 'pressed'
+              : (h.artBtns.jump.sprite.texture === tex.uiJumpNormal ? 'normal' : null) : null,
+            dodge: h.artBtns && h.artBtns.dodge ? h.artBtns.dodge.sprite.texture === tex.uiDodgeCool ? 'cooldown'
+              : (h.artBtns.dodge.sprite.texture === tex.uiDodgeReady ? 'ready' : null) : null,
+            moveLeft: h.artBtns && h.artBtns.moveLeft ? h.artBtns.moveLeft.sprite.texture === tex.uiMoveLeftPressed ? 'pressed'
+              : (h.artBtns.moveLeft.sprite.texture === tex.uiMoveLeftNormal ? 'normal' : null) : null,
+            moveRight: h.artBtns && h.artBtns.moveRight ? h.artBtns.moveRight.sprite.texture === tex.uiMoveRightPressed ? 'pressed'
+              : (h.artBtns.moveRight.sprite.texture === tex.uiMoveRightNormal ? 'normal' : null) : null,
+            dodgeCD: +((game.kael && game.kael.dodgeCD) || 0).toFixed(2),
+            hold: h.hold ? { left: h.hold.left, right: h.hold.right } : null,
+            assets: {
+              attackN: !!tex.uiAttackNormal, attackP: !!tex.uiAttackPressed,
+              jumpN: !!tex.uiJumpNormal, jumpP: !!tex.uiJumpPressed,
+              dodgeR: !!tex.uiDodgeReady, dodgeC: !!tex.uiDodgeCool,
+              moveLN: !!tex.uiMoveLeftNormal, moveLP: !!tex.uiMoveLeftPressed,
+              moveRN: !!tex.uiMoveRightNormal, moveRP: !!tex.uiMoveRightPressed,
+            },
           },
         };
       },

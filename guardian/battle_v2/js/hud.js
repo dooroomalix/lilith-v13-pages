@@ -2,6 +2,10 @@
  * Step 23 — 성문 석조·황동 톤 UI 자산 11종을 실제 HUD 에 물렸다.
  *   · 플레이어 체력바 틀(hp_bar_frame_b) · 보스 체력바 틀(boss_hp_bar_frame)
  *   · 카엘 스킬 버튼(사용 가능/재사용 대기) · 자동전투 토글(켜짐/꺼짐)
+ * Step 24 — 전투·이동 버튼 그림 10종(5쌍)을 물렸다.
+ *   · 기본 공격(J)·점프(Space) — 실제 입력 동안 눌림 그림, 떼면 기본 그림
+ *   · 회피(Shift) — 실제 쿨타임과 연동 (사용 가능 ↔ 재사용 대기)
+ *   · 좌우 이동(◀/▶ · A/D) — 아치형 석조 버튼, 누르고 있는 동안 눌림 그림 + 실제 이동
  * 원본 PNG 는 tools_sd/prep_ui_assets.py 가 WebP 사본으로 만들어 두고, 게임은 사본만 읽는다. */
 (function () {
   const C = {
@@ -31,6 +35,8 @@
     hpFrameW: 400,          // 플레이어 체력바 틀 (3:1 고정비)
     bossFrameW: 520,        // 보스 체력바 틀 (3:1 고정비)
     skillArt: 88,           // 스킬 버튼 그림 지름 (버튼 반지름 41 × 2 + 테두리 여유)
+    /* Step 24 — 전투·이동 버튼 그림 지름 (버튼 지름의 약 2.1배 — 금테가 링 밖으로 살짝 나온다) */
+    attackArt: 126, jumpArt: 70, dodgeArt: 80, moveArt: 86,
     autoW: 170, autoH: 70,  // 자동전투 토글 — 그림(170×57) + 모드 이름 줄
   };
 
@@ -75,7 +81,11 @@
         potion: { x: 916, y: 630, r: 32, press: 0 },
         jump: { x: 850, y: 602, r: 32, press: 0 },
         coop: { x: 826, y: 512, r: 40, press: 0 },
+        /* Step 24 — 좌우 이동 아치 버튼 (터치로 누르고 있는 동안 그 방향으로 걷는다) */
+        moveLeft: { x: 318, y: 648, r: 40, press: 0 },
+        moveRight: { x: 410, y: 648, r: 40, press: 0 },
       };
+      this.hold = { left: null, right: null };   // 좌우 이동 버튼을 잡고 있는 포인터 id
       this.joy = { active: false, id: null, bx: 150, by: 600, r: 80, kx: 150, ky: 600, vx: 0, vy: 0 };
       this.input = { moveX: 0, moveY: 0, attack: false, skill1: false, skill2: false, dodge: false, auto: false, potion: false, jump: false, coop: false, judge: false };
 
@@ -95,7 +105,7 @@
       this.btnFxGfx = {};
       [this.gStatus, this.gArea, this.gMap, this.gBoss, this.gJoy, this.gCombo, this.gPrompt, this.gBuff]
         .forEach((g) => this.root.addChild(g));
-      ['attack', 'skill1', 'skill2', 'dodge', 'jump', 'potion', 'coop', 'auto', 'judge'].forEach((k) => {
+      ['attack', 'skill1', 'skill2', 'dodge', 'jump', 'potion', 'coop', 'auto', 'judge', 'moveLeft', 'moveRight'].forEach((k) => {
         const c = new PIXI.Container();
         this.gBtn[k] = c;
         this.btnFxGfx[k] = new PIXI.Graphics();
@@ -272,7 +282,8 @@
          쿨타임 중에는 남은 초(카운트 숫자)가, 다 되면 '준비'가 버튼 아래에 뜬다. */
       this.keyTexts = {};
       [['attack', 'J', 0, 38, 14], ['skill1', 'K', 0, 27, 13], ['skill2', 'L', 0, 27, 13],
-        ['dodge', 'Shift', 0, 24, 9.5], ['potion', 'Q', 0, 21, 11.5], ['jump', 'Space', 0, 19, 8.5]]
+        ['dodge', 'Shift', 0, 24, 9.5], ['potion', 'Q', 0, 21, 11.5], ['jump', 'Space', 0, 19, 8.5],
+        ['moveLeft', 'A', 0, 52, 11], ['moveRight', 'D', 0, 52, 11]]
         .forEach(([key, label, dx, dy, sz]) => {
           const b = this.buttons[key];
           const t = this._text('key_' + key, label, G.style({ fontSize: sz, fontWeight: '900', fill: 0xbfe0ff,
@@ -309,6 +320,22 @@
       this.autoArt = new PIXI.Sprite(G.Assets.tex.uiAutoOn);
       this.autoArt.anchor.set(0.5);
       this.gBtn.auto.addChildAt(this.autoArt, 0);
+
+      /* Step 24 — 공격·점프·회피·좌우 이동 버튼 그림
+         상태 그림(기본/눌림/대기)을 미리 만들어 두고 매 프레임 텍스처만 바꾼다. */
+      this.artBtns = {};
+      const mkArt = (key, tex, size) => {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5);
+        sp.visible = false;
+        this.gBtn[key].addChildAt(sp, 0);
+        this.artBtns[key] = { sprite: sp, size, pulse: 0 };
+      };
+      mkArt('attack', G.Assets.tex.uiAttackNormal, UI.attackArt);
+      mkArt('jump', G.Assets.tex.uiJumpNormal, UI.jumpArt);
+      mkArt('dodge', G.Assets.tex.uiDodgeReady, UI.dodgeArt);
+      mkArt('moveLeft', G.Assets.tex.uiMoveLeftNormal, UI.moveArt);
+      mkArt('moveRight', G.Assets.tex.uiMoveRightNormal, UI.moveArt);
       // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
       this.bossPips = new PIXI.Graphics();
       root.addChild(this.bossPips);
@@ -476,20 +503,24 @@
       const combo = this._at(10, h - 234 * ky, sc, 40, 462);
       // 물약 버프 게이지 바
       const buff = this._at(16, h - 300 * ky, G.clamp(k, 0.8, 1.2), 862, 671);
-      // 조이스틱 — 왼쪽 아래
-      const sj = 56 * k / 80;
-      const joy = this._at(76 * k, h - 78 * ky, sj, 150, 600);
+      // 조이스틱 — 왼쪽 아래 (세로에서는 좌우 이동 버튼 왼쪽 여백)
+      const sj = 46 * k / 80;
+      const joy = this._at(58 * k, h - 74 * ky, sj, 150, 600);
       // 액션 버튼 — 손이 닿는 자리마다 개별 배치
+      // Step 24 — 좌우 이동 아치 버튼은 하단 한 줄(조이스틱 옆)에 나란히, 누르는 손길이 겹치지 않게
       const btn = {};
       const place = (key, vx, vy, rView, rContent) => { btn[key] = this._at(vx, vy, rView / rContent, this.buttons[key].x, this.buttons[key].y); };
-      place('attack', w - 64 * k, h - 76 * ky, 46 * k, 58);
-      place('skill1', w - 158 * k, h - 56 * ky, 34 * k, 41);
-      place('dodge', w - 228 * k, h - 156 * ky, 31 * k, 37);
-      place('jump', w - 134 * k, h - 160 * ky, 28 * k, 32);
-      place('potion', w - 44 * k, h - 156 * ky, 28 * k, 32);
-      place('skill2', w - 204 * k, h - 234 * ky, 34 * k, 41);
-      place('coop', w - 88 * k, h - 240 * ky, 32 * k, 40);
-      place('auto', w - 314 * k, h - 252 * ky, 0.8 * k, 1);
+      place('moveLeft', 158 * k, h - 72 * ky, 40 * k, 40);
+      place('moveRight', 246 * k, h - 72 * ky, 40 * k, 40);
+      place('attack', w - 64 * k, h - 158 * ky, 46 * k, 58);
+      place('skill1', w - 68 * k, h - 60 * ky, 32 * k, 41);
+      place('dodge', w - 242 * k, h - 160 * ky, 31 * k, 37);
+      place('jump', w - 152 * k, h - 160 * ky, 28 * k, 32);
+      place('potion', w - 28 * k, h - 248 * ky, 24 * k, 32);
+      place('skill2', w - 166 * k, h - 244 * ky, 34 * k, 41);
+      place('coop', w - 84 * k, h - 288 * ky, 32 * k, 40);
+      // 자동전투 토글 — 세로에서는 왼쪽 빈 줄(판정 토글 아래)에 내려 붙인다
+      place('auto', 76, h - 306 * ky, 0.8 * k, 1);
       // 판정 토글은 세로에서 보스 바·미니맵과 부딪치지 않는 왼쪽 빈 줄에 따로 둔다 (Step 19)
       const judgeY = areaY0 + 44 * st2 + 36;
       place('judge', 58 * (w / 390), judgeY, Math.min(1, k * 1.02), 1);
@@ -672,6 +703,40 @@
         }
       }
 
+      /* Step 24 — 그림 상태 계산 (실제 입력·쿨타임·이동에 그대로 따라간다)
+         입력이 0.16초 짧게 돌아오므로 키를 눌러도 그림이 눈에 보이도록 press 타이머를 쓴다.
+         좌우 이동은 '누르고 있는 동안'이라 키 상태·조이스틱 기울기로 판단한다. */
+      const tex = G.Assets.tex || {};
+      const kaelC = (this.game && this.game.kael) || null;
+      const keysDown = (this.game && this.game.keys) || {};
+      const jvx = this.joy ? this.joy.vx : 0;
+      const moveL = !!(this.hold && this.hold.left) || !!keysDown.a || !!keysDown.ArrowLeft || jvx < -0.25;
+      const moveR = !!(this.hold && this.hold.right) || !!keysDown.d || !!keysDown.ArrowRight || jvx > 0.25;
+      const art = (key, normal, pressed, isPressed) => {
+        const A2 = this.artBtns && this.artBtns[key];
+        if (!A2) return false;
+        const b2 = this.buttons[key];
+        const t2 = isPressed ? pressed : normal;
+        if (!t2) { A2.sprite.visible = false; return false; }
+        A2.sprite.visible = true;
+        if (A2.sprite.texture !== t2) { A2.sprite.texture = t2; A2.pulse = 0.16; }
+        if (A2.pulse > 0) A2.pulse = Math.max(0, A2.pulse - 1 / 60);
+        const pop = 1 + 0.09 * (A2.pulse / 0.16);
+        const pr = b2.press > 0 ? 1 - b2.press / 0.16 : 0;
+        const d = A2.size * pop * (1 - pr * 0.05);
+        A2.sprite.x = b2.x;
+        A2.sprite.y = b2.y + (isPressed ? 2 : 0);
+        A2.sprite.width = d;
+        A2.sprite.height = d;
+        return true;
+      };
+      const hasAttack = art('attack', tex.uiAttackNormal, tex.uiAttackPressed, b.attack.press > 0.02);
+      const hasJump = art('jump', tex.uiJumpNormal, tex.uiJumpPressed, b.jump.press > 0.02);
+      const hasDodge = art('dodge', tex.uiDodgeReady, tex.uiDodgeCool, ((kaelC && kaelC.dodgeCD) || 0) > 0);
+      const hasMoveL = art('moveLeft', tex.uiMoveLeftNormal, tex.uiMoveLeftPressed, moveL);
+      const hasMoveR = art('moveRight', tex.uiMoveRightNormal, tex.uiMoveRightPressed, moveR);
+      this._dodgeArtShown = hasDodge;
+
       const ring = (btn, key, color, icon, plain) => {
         const g = this.btnGfx[key];
         const press = btn.press > 0 ? 1 - btn.press / 0.16 : 0;
@@ -684,11 +749,9 @@
           g.circle(btn.x, btn.y, r).stroke({ width: 2.4, color, alpha: 0.9 });
           g.circle(btn.x, btn.y, r * 0.84).stroke({ width: 1, color, alpha: 0.22 });
           g.circle(btn.x, btn.y - r * 0.42, r * 0.72).fill({ color, alpha: 0.06 + press * 0.08 });
-        } else {
-          // 그림 버튼 — 테두리 링은 그림의 금테와 겹치지 않게 생략하고, 준비되면 금빛으로 한 번씩 숨쉬게 한다
-          if (key !== 'skill1') g.circle(btn.x, btn.y, r).stroke({ width: 1.6, color, alpha: 0.55 + press * 0.3 });
+          icon(btn, r, g);
         }
-        icon(btn, r, g);
+        // 그림 버튼은 그림의 금테가 그대로 테두리 역할을 하므로 링·도형 아이콘을 그리지 않는다
       };
 
       ring(b.attack, 'attack', 0xbfe0ff, (btn, r, g) => {
@@ -701,7 +764,7 @@
         ]).fill({ color: 0xffffff, alpha: 0.96 });
         g.moveTo(x - 22 * s, y + 8 * s).lineTo(x - 8 * s, y + 22 * s).stroke({ width: 4 * s, color: 0xffffff, alpha: 0.96 });
         g.circle(x - 20 * s, y + 22 * s, 3.2 * s).fill({ color: 0xffffff, alpha: 0.9 });
-      });
+      }, !hasAttack);
       ring(b.skill1, 'skill1', 0x5fb6ff, (btn, r, g) => {
         const x = btn.x, y = btn.y, s = r / 41;
         for (let i = 0; i < 3; i++) {
@@ -739,7 +802,7 @@
       });
       ring(b.jump, 'jump', 0x91caff, (btn, r, g) => {
         this._text('jumpGlyph', '↑', G.style({fontSize:32,fill:0xe2f2ff,fontWeight:'900'}), this.gBtn.jump).position.set(btn.x-12,btn.y-23);
-      });
+      }, !hasJump);
       ring(b.potion, 'potion', 0x7df1aa, (btn, r, g) => {
         g.roundRect(btn.x - 10, btn.y - 12, 20, 25, 5).fill({color:0x9fffe0,alpha:.85});
         g.roundRect(btn.x - 8, btn.y - 3, 16, 13, 3).fill({color:0x19b987,alpha:.95});
@@ -755,7 +818,7 @@
         g.stroke({ width: 3.2 * s, color: 0xffffff, alpha: 0.92 });
         g.poly([x + 9 * s, y - 12 * s, x + 16 * s, y - 6 * s, x + 6 * s, y - 3 * s])
           .fill({ color: 0xffffff, alpha: 0.92 });
-      });
+      }, !hasDodge);
 
       // 협동(리아 · 성광 협공) — 게이지 링은 btnFx 에서 매 프레임 그린다
       const g = this.btnGfx.coop;
@@ -827,13 +890,20 @@
           mg.arc(mx + 2, my, 11, -0.8, 0.8).stroke({ width: 2, color: 0xffffff, alpha: 0.45 });
         }
       }
-      // 퍼펙트 회피 창: 회피 버튼 발광
+      // 퍼펙트 회피 창: 회피 버튼 발광 (그림 버튼이라도 사용 가능할 때는 은은한 빛깔을 깐다)
       if (this.game && this.game.perfectWindow) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 18);
         const db = b.dodge;
         const dg = this.btnFxGfx.dodge;
         dg.circle(db.x, db.y, db.r + 10 + pulse * 8).stroke({ width: 3, color: 0xffffff, alpha: 0.35 + 0.45 * pulse });
         dg.circle(db.x, db.y, db.r + 2).fill({ color: 0xffffff, alpha: 0.08 + 0.12 * pulse });
+      }
+      /* Step 24 — 그림 버튼 용검: 좌우 이동 아치 버튼 위 은은한 빛깔 (눌린 쪽만 진하게) */
+      const mv = this.artBtns && { left: this.artBtns.moveLeft, right: this.artBtns.moveRight };
+      if (mv && mv.left && mv.right) {
+        const lg = this.btnFxGfx.moveLeft, rg = this.btnFxGfx.moveRight;
+        lg.circle(b.moveLeft.x, b.moveLeft.y, b.moveLeft.r + 2).fill({ color: 0xffd166, alpha: moveL ? 0.14 : 0.04 });
+        rg.circle(b.moveRight.x, b.moveRight.y, b.moveRight.r + 2).fill({ color: 0xffd166, alpha: moveR ? 0.14 : 0.04 });
       }
     }
 
@@ -862,16 +932,20 @@
       if (hit('skill1', 8)) { this.input.skill1 = true; b.skill1.press = 0.16; return; }
       if (hit('skill2', 8)) { this.input.skill2 = true; b.skill2.press = 0.16; return; }
       if (hit('dodge', 8)) { this.input.dodge = true; b.dodge.press = 0.16; return; }
-      // 조이스틱 — 가로: 왼쪽 아래, 세로: 월드 띠 아래 왼쪽 절반
+      /* Step 24 — 좌우 이동 아치 버튼: 누르고 있는 동안 그 방향으로 걷는다.
+         조이스틱 영역보다 먼저 판정해야 손가락이 조이스틱으로 빠지지 않는다. */
+      if (hit('moveLeft', 12)) { this.hold.left = id; b.moveLeft.press = 0.16; return; }
+      if (hit('moveRight', 12)) { this.hold.right = id; b.moveRight.press = 0.16; return; }
+      // 조이스틱 — 가로: 왼쪽 아래, 세로: 좌우 이동 아치 왼쪽 여백
       const band = (this.L && this.L.band) || { y: 0, h: G.H };
       const reg = this.mode === 'portrait'
-        ? { x0: 0, x1: this.vw * 0.56, y0: band.y + band.h + 16, y1: this.vh }
+        ? { x0: 0, x1: Math.min(this.vw * 0.34, 170 * (this.vw / 390)), y0: band.y + band.h + 16, y1: this.vh }
         : { x0: 0, x1: G.W * 0.52, y0: G.H * 0.35, y1: G.H };
       if (x >= reg.x0 && x <= reg.x1 && y >= reg.y0 && y <= reg.y1) {
         const p = this._local(this.gJoy, x, y);
         const j = this.joy;
         j.active = true; j.id = id;
-        j.bx = G.clamp(p.x, 92, 300);
+        j.bx = G.clamp(p.x, 70, 300);
         j.by = G.clamp(p.y, 430, 660);
         j.kx = j.bx; j.ky = j.by;
         this._drawJoystick();
@@ -879,8 +953,11 @@
     }
 
     pointerMove(x, y, id) {
+      /* Step 24 — 이동 버튼을 잡은 손가락이 버튼 밖으로 슬라이드하면 방향을 갈아탄다 */
+      if (this.hold.left === id && !this._hitCircle('moveLeft', x, y, 12)) this.hold.left = null;
+      if (this.hold.right === id && !this._hitCircle('moveRight', x, y, 12)) this.hold.right = null;
       const j = this.joy;
-      if (!j.active || j.id !== id) return;
+      if (j.active && j.id !== id) return;
       const p = this._local(this.gJoy, x, y);
       const dx = p.x - j.bx, dy = p.y - j.by;
       const d = Math.hypot(dx, dy);
@@ -894,6 +971,9 @@
     }
 
     pointerUp(x, y, id) {
+      /* Step 24 — 이동 버튼을 잡은 손가락이 떨어지면 걷기를 멈춘다 */
+      if (this.hold.left === id) this.hold.left = null;
+      if (this.hold.right === id) this.hold.right = null;
       const j = this.joy;
       if (j.active && j.id === id) {
         j.active = false; j.id = null;
@@ -905,10 +985,15 @@
 
     consume() {
       const i = this.input;
+      /* Step 24 — 좌우 이동 아치 버튼·키보드 A/D·조이스틱을 한 값으로 합친다 */
+      const holdX = (this.hold.right ? 1 : 0) - (this.hold.left ? 1 : 0);
+      const keys = (this.game && this.game.keys) || {};
+      const keyX = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
+      const moveX = Math.abs(this.joy.vx) > 0.12 ? this.joy.vx : (holdX || keyX);
       const out = {
         attack: i.attack, skill1: i.skill1, skill2: i.skill2, dodge: i.dodge,
         auto: i.auto, pause: i.pause, mute: i.mute, potion: i.potion, jump: i.jump, coop: i.coop, judge: i.judge,
-        moveX: this.joy.vx, moveY: this.joy.vy,
+        moveX: moveX, moveY: this.joy.vy,
       };
       i.attack = i.skill1 = i.skill2 = i.dodge = i.auto = i.pause = i.mute = i.potion = i.jump = i.coop = i.judge = false;
       return out;
@@ -933,9 +1018,16 @@
     /* ---------- 갱신 ---------- */
     update(dt, game) {
       const b = this.buttons;
-      ['attack', 'skill1', 'skill2', 'dodge', 'auto', 'pause', 'mute', 'potion', 'jump', 'coop', 'judge'].forEach((k) => {
+      ['attack', 'skill1', 'skill2', 'dodge', 'auto', 'pause', 'mute', 'potion', 'jump', 'coop', 'judge', 'moveLeft', 'moveRight'].forEach((k) => {
         if (b[k].press > 0) b[k].press = Math.max(0, b[k].press - dt);
       });
+      /* Step 24 — 조이스틱이 아니라 좌우 이동 버튼으로 걷고 있으면 커널을 버튼 쪽으로 끌어다 준다
+         (조이스틱 커널이 제자리에 남아 보이는 현상 방지) */
+      if (this.hold && (this.hold.left || this.hold.right)) {
+        const which = this.hold.right ? this.buttons.moveRight : this.buttons.moveLeft;
+        const j2 = this.joy;
+        if (j2 && !j2.active) { j2.kx = which.x; j2.ky = which.y; }
+      }
 
       const kael = game.kael;
       const g = this.bars;

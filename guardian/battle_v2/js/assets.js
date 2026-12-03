@@ -23,6 +23,17 @@
     uiRewardClaimed: 'assets/ui/reward_btn_claimed.webp',  // "수령 완료" + 체크 배지
     uiAutoOn: 'assets/ui/auto_btn_on.webp',                // "자동 켜짐"
     uiAutoOff: 'assets/ui/auto_btn_off.webp',              // "자동 꺼짐"
+    /* Step 24 — 전투·이동 버튼 (기본 ↔ 눌림/대기 상태 그림). 원본 PNG 무수정, 배포용 WebP 사본 */
+    uiAttackNormal: 'assets/ui/attack_btn_normal.webp',    // 기본 공격 (대각 대검)
+    uiAttackPressed: 'assets/ui/attack_btn_pressed.webp',  // 기본 공격 — 눌림 (금빛 베기 궤적)
+    uiJumpNormal: 'assets/ui/jump_btn_normal.webp',        // 점프 (위 화살표)
+    uiJumpPressed: 'assets/ui/jump_btn_pressed.webp',      // 점프 — 눌림 (청록 잔상)
+    uiDodgeReady: 'assets/ui/dodge_btn_ready.webp',        // 회피 — 사용 가능
+    uiDodgeCool: 'assets/ui/dodge_btn_cooldown.webp',      // 회피 — 재사용 대기 (모래시계)
+    uiMoveLeftNormal: 'assets/ui/move_btn_left_normal.webp',   // 좌 이동 — 기본 (석조 아치)
+    uiMoveLeftPressed: 'assets/ui/move_btn_left_pressed.webp', // 왼쪽 이동 — 눌림 (음각 화살표)
+    uiMoveRightNormal: 'assets/ui/move_btn_right_normal.webp',
+    uiMoveRightPressed: 'assets/ui/move_btn_right_pressed.webp',
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)

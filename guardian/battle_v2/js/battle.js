@@ -2150,6 +2150,14 @@
         const len = Math.hypot(kx, ky) || 1;
         mx = kx / len; my = ky / len;
       }
+      /* Step 24 — HUD 가 이미 좌우 이동 버튼·키보드·조이스틱을 합쳐 주므로,
+         버튼만 누른 순수 가로 이동(holdX)은 여기서 덮어쓰지 않는다 (ky 에만 키보드를 섞는다). */
+      const holdX = this.hud && this.hud.hold ? ((this.hud.hold.right ? 1 : 0) - (this.hud.hold.left ? 1 : 0)) : 0;
+      if (!holdX && (!kx || ky)) {
+        // 키보드 대각선·전후 이동은 종전대로
+      } else if (holdX) {
+        my = 0;
+      }
       const manualMove = Math.abs(mx) > 0.12 || Math.abs(my) > 0.12;
       this.manualMove = manualMove;
 
@@ -2584,6 +2592,9 @@
         else {
           const j = this.hud && this.hud.joy;
           if (j && Math.abs(j.vx) > 0.25) dir = Math.sign(j.vx);
+          /* Step 24 — 좌우 이동 아치 버튼을 잡고 있으면 그쪽을 본다 */
+          const hd = this.hud && this.hud.hold ? ((this.hud.hold.right ? 1 : 0) - (this.hud.hold.left ? 1 : 0)) : 0;
+          if (!dir && hd) dir = hd;
         }
       }
       if (dir) h.facing = dir >= 0 ? 1 : -1;
