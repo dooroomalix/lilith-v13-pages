@@ -1,4 +1,8 @@
-/* hud.js : 모바일 가로 HUD — 애니 판타지 프레임 (초상화/HP·MP, 지역·타이머·미니맵, 스킬 버튼, AUTO) */
+/* hud.js : 모바일 가로 HUD — 애니 판타지 프레임 (초상화/HP·MP, 지역·타이머·미니맵, 스킬 버튼, AUTO)
+ * Step 23 — 성문 석조·황동 톤 UI 자산 11종을 실제 HUD 에 물렸다.
+ *   · 플레이어 체력바 틀(hp_bar_frame_b) · 보스 체력바 틀(boss_hp_bar_frame)
+ *   · 카엘 스킬 버튼(사용 가능/재사용 대기) · 자동전투 토글(켜짐/꺼짐)
+ * 원본 PNG 는 tools_sd/prep_ui_assets.py 가 WebP 사본으로 만들어 두고, 게임은 사본만 읽는다. */
 (function () {
   const C = {
     plate: 0x0a1424,
@@ -14,6 +18,20 @@
     mp: 0x46a8ff,
     mpDark: 0x081c33,
     red: 0xe23a4a,
+  };
+
+  /* Step 23 — 원본 PNG 픽셀 기준 정규화 좌표 (assets/ui/*.png)
+     hp_bar_frame_b.png   2172×724 · 안쪽 트랙 = x 453..2003, y 347..475
+     boss_hp_bar_frame.png 2172×724 · 안쪽 트랙 = x 227..1944, y 428..554
+     보스 틀은 세로 화면에서 투구 장식을 덜어내고 바 트랙만 남긴다(0.36 아래 크롭). */
+  const UI = {
+    hpHole: { x: 453 / 2172, w: (2003 - 453) / 2172, y: 347 / 724, h: (475 - 347) / 724 },
+    bossHole: { x: 227 / 2172, w: (1944 - 227) / 2172, y: 428 / 724, h: (554 - 428) / 724 },
+    bossCropY: 0.36,
+    hpFrameW: 400,          // 플레이어 체력바 틀 (3:1 고정비)
+    bossFrameW: 520,        // 보스 체력바 틀 (3:1 고정비)
+    skillArt: 88,           // 스킬 버튼 그림 지름 (버튼 반지름 41 × 2 + 테두리 여유)
+    autoW: 170, autoH: 70,  // 자동전투 토글 — 그림(170×57) + 모드 이름 줄
   };
 
   /* 모서리가 잘린 판타지 패널 경로 */
@@ -50,7 +68,7 @@
         skill1: { x: 1070, y: 636, r: 41, press: 0 },
         skill2: { x: 1112, y: 520, r: 41, press: 0 },
         dodge: { x: 990, y: 612, r: 37, press: 0 },
-        auto: { x: 1148, y: 446, w: 138, h: 54, press: 0 },
+        auto: { x: 1148, y: 440, w: UI.autoW, h: UI.autoH, press: 0 },
         judge: { x: 1000, y: 74, w: 96, h: 30, press: 0 },   // Step 10-2 : 판정 표시 토글
         pause: { x: 1204, y: 30, r: 20, press: 0 },
         mute: { x: 1248, y: 30, r: 20, press: 0 },
@@ -103,11 +121,11 @@
     /* build() 가 root 에 만든 것들을 좌표계 그룹으로 옮긴다 */
     _groupify() {
       const put = (g, list) => list.forEach((o) => { if (o && o.parent !== g) g.addChild(o); });
-      put(this.gStatus, [this.panelG, this.bars, this.portraitMask, this.portrait,
+      put(this.gStatus, [this.panelG, this.hpFrame, this.bars, this.portraitMask, this.portrait,
         this.nameText, this.classText, this.hpNum, this.mpNum]);
       put(this.gArea, [this.rightG, this.areaText, this.timerText]);
       put(this.gMap, [this.minimapG, this.minimapDots, this.mapLabel]);
-      put(this.gBoss, [this.bossG, this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
+      put(this.gBoss, [this.bossFrame, this.bossG, this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
       put(this.gJoy, [this.joyG]);
       put(this.gPrompt, [this.promptText, this.phaseText]);
       put(this.gCombo, [this.comboText, this.comboSub]);
@@ -132,9 +150,19 @@
         this._textCache[key] = t;
         parent.addChild(t);
       }
-      const t = this._textCache[key];
+      let t = this._textCache[key];
       if (t.text !== str) t.text = str;
       return t;
+    }
+
+    /* Step 23 — 체력바 틀 안쪽 트랙(채움 영역) 좌표. 틀 그림의 구멍 위치를 그대로 쓴다. */
+    _hpHole() {
+      return {
+        x: this.hpFrameX + UI.hpHole.x * UI.hpFrameW,
+        y: this.hpFrameY + UI.hpHole.y * this.hpFrameH,
+        w: UI.hpHole.w * UI.hpFrameW,
+        h: UI.hpHole.h * this.hpFrameH,
+      };
     }
 
     build() {
@@ -149,15 +177,25 @@
       // ---- 좌상단 상태 패널 ----
       this.panelG = new PIXI.Graphics();
       root.addChild(this.panelG);
+      // Step 23 — 낡은 성문 문양 체력바 틀 (원본 3:1 비율 유지, 좌표는 틀 안쪽 트랙으로 잡는다)
+      this.hpFrameH = UI.hpFrameW * 724 / 2172;
+      this.hpFrameX = 8; this.hpFrameY = 4;
+      this.hpFrame = new PIXI.Sprite(G.Assets.tex.uiHpFrame);
+      this.hpFrame.width = UI.hpFrameW;
+      this.hpFrame.height = this.hpFrameH;
+      this.hpFrame.position.set(this.hpFrameX, this.hpFrameY);
+      root.addChild(this.hpFrame);
       this.bars = new PIXI.Graphics();
       root.addChild(this.bars);
 
+      this.portraitW = 44; this.portraitH = 52;
+      this.portraitX = 26; this.portraitY = 58;
       this.portrait = new PIXI.Sprite(G.Assets.tex.portraitKael);
-      this.portrait.width = 68; this.portrait.height = 68;
-      this.portrait.x = 24; this.portrait.y = 25;
+      this.portrait.width = this.portraitW; this.portrait.height = this.portraitH;
+      this.portrait.x = this.portraitX; this.portrait.y = this.portraitY;
       this.portrait.mask = (() => {
         const m = new PIXI.Graphics();
-        m.roundRect(24, 25, 68, 68, 8).fill({ color: 0xffffff });
+        m.roundRect(this.portraitX, this.portraitY, this.portraitW, this.portraitH, 6).fill({ color: 0xffffff });
         root.addChild(m);
         this.portraitMask = m;
         return m;
@@ -165,9 +203,9 @@
       root.addChild(this.portrait);
 
       this.nameText = this._text('name', 'Lv.1 카엘', G.style({ fontSize: 17, fill: 0xf2f8ff, fontWeight: '900' }), root);
-      this.nameText.x = 104; this.nameText.y = 19;
+      this.nameText.x = 96; this.nameText.y = 10;
       this.classText = this._text('class', '성문기사 · GUARDIAN', G.style({ fontSize: 10, fill: 0x9fc0e0, fontWeight: '800', letterSpacing: 1 }), root);
-      this.classText.x = 186; this.classText.y = 25;
+      this.classText.x = 96; this.classText.y = 32;
 
       this.hpNum = this._text('hpnum', '520/520', G.style({ fontSize: 13, fill: 0xffffff, fontWeight: '900', stroke: { color: 0x073a1c, width: 3.5 } }), root);
       this.mpNum = this._text('mpnum', '100/100', G.style({ fontSize: 10, fill: 0xffffff, fontWeight: '900', stroke: { color: 0x06264a, width: 3 } }), root);
@@ -194,19 +232,25 @@
       root.addChild(this.minimapDots);
 
       // ---- 보스 HP ----
+      // Step 23 — 중앙 뿔기사 투구가 달린 보스 체력바 틀. 그림은 bossG(채움·배지) 뒤에 깔린다.
+      this.bossFrameH = UI.bossFrameW * 724 / 2172;
+      this.bossFrame = new PIXI.Sprite(G.Assets.tex.uiBossFrame);
+      this.bossFrame.visible = false;
+      root.addChild(this.bossFrame);
+      this._bossCropTex = null;
       this.bossG = new PIXI.Graphics();
       root.addChild(this.bossG);
-      this.bossName = this._text('bossname', '', G.style({ fontSize: 18, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 2, stroke: { color: 0x2a0408, width: 5 } }), root);
+      this.bossName = this._text('bossname', '', G.style({ fontSize: 16, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 2, stroke: { color: 0x2a0408, width: 5 } }), root);
       this.bossName.anchor.set(0.5, 0);
-      this.bossName.x = 636; this.bossName.y = 36;
-      this.bossHpText = this._text('bosshp', '', G.style({ fontSize: 12, fill: 0xffd7dc, fontWeight: '800', stroke: { color: 0x2a0408, width: 3 } }), root);
+      this.bossName.x = 640; this.bossName.y = 138;
+      this.bossHpText = this._text('bosshp', '', G.style({ fontSize: 11, fill: 0xffd7dc, fontWeight: '800', stroke: { color: 0x2a0408, width: 3 } }), root);
       this.bossHpText.anchor.set(1, 0.5);
-      this.bossHpText.x = 908; this.bossHpText.y = 92;
+      this.bossHpText.x = 838; this.bossHpText.y = 112;
       // Step 9-2: 보스 페이즈 배지 (P1 / P2 / P3) — 보스 바 왼쪽 위에 단계 점과 함께 붙는다 (Step 19 보강)
       this.bossPhaseText = this._text('bossphase', 'P1', G.style({ fontSize: 18, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 1, stroke: { color: 0x2a0408, width: 4 } }), root);
       this.bossPhaseText.anchor.set(0.5);
-      this.bossPhaseText.x = 384;
-      this.bossPhaseText.y = 51;
+      this.bossPhaseText.x = 418;
+      this.bossPhaseText.y = 83;
       this.bossPhaseText.alpha = 0;
 
       // ---- 조이스틱 ----
@@ -250,8 +294,21 @@
       });
       this.autoText = this._text('auto', 'AUTO', G.style({ fontSize: 20, fill: 0xeaf6ff, fontWeight: '900', letterSpacing: 1 }), root);
       this.autoText.anchor.set(0.5);
+      this.autoText.visible = false;      // Step 23 — 그림에 "자동 켜짐/꺼짐" 문구가 박혀 있다
       this.autoModeText = this._text('automode', '반격만 수동', G.style({ fontSize: 12.5, fill: 0xa9c9e8, fontWeight: '900', stroke: { color: 0x001018, width: 3 } }), root);
       this.autoModeText.anchor.set(0.5);
+      /* Step 23 — 스킬·자동전투 버튼 그림
+         스킬: 쿨타임 0 → 사용 가능(검이 빛나는 그림) / 쿨타임 중 → 재사용 대기(모래시계 그림)
+         자동: 수동이 아니면 "자동 켜짐" / 수동이면 "자동 꺼짐" */
+      this.skillArt = new PIXI.Sprite(G.Assets.tex.uiSkillReady);
+      this.skillArt.anchor.set(0.5);
+      this.skillArt.visible = false;
+      this.gBtn.skill1.addChildAt(this.skillArt, 0);
+      this.skillArtKey = '';
+      this.skillArtPulse = 0;
+      this.autoArt = new PIXI.Sprite(G.Assets.tex.uiAutoOn);
+      this.autoArt.anchor.set(0.5);
+      this.gBtn.auto.addChildAt(this.autoArt, 0);
       // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
       this.bossPips = new PIXI.Graphics();
       root.addChild(this.bossPips);
@@ -283,7 +340,7 @@
 
       this.phaseText = this._text('phase', '', G.style({ fontSize: 27, fill: 0xffe9a8, fontWeight: '900', stroke: { color: 0x2a1a08, width: 6 }, letterSpacing: 5 }), root);
       this.phaseText.anchor.set(0.5);
-      this.phaseText.x = 640; this.phaseText.y = 150;
+      this.phaseText.x = 640; this.phaseText.y = 196;
       this.phaseText.alpha = 0;
 
       this._drawStatic();
@@ -295,16 +352,13 @@
     _drawStatic() {
       const g = this.panelG;
       g.clear();
-      // 상태 패널
-      plate(g, 14, 12, 340, 96, 12, C.plate, 0.74);
-      outline(g, 14, 12, 340, 96, 12, C.gold, 0.55, 1.6);
-      outline(g, 18, 16, 332, 88, 10, C.edge, 0.18, 1);
-      diamond(g, 14, 60, 5, C.gold, 0.9);
-      diamond(g, 354, 60, 5, C.gold, 0.9);
-      // 초상화 프레임
-      g.roundRect(22, 23, 72, 72, 9).fill({ color: 0x0b2036, alpha: 0.95 });
-      g.roundRect(22, 23, 72, 72, 9).stroke({ width: 2, color: C.edge, alpha: 0.55 });
-      g.roundRect(25, 26, 66, 22, 7).fill({ color: 0x9fd6ff, alpha: 0.10 });
+      // 상태 패널 — Step 23 성문 문양 체력바 틀이 판 역할을 한다. 틀의 투명한 트랙 뒤로 월드가 비치지 않게만 받쳐 준다.
+      const hole = this._hpHole();
+      g.roundRect(hole.x - 3, hole.y - 3, hole.w + 6, hole.h + 6, 7).fill({ color: 0x04101c, alpha: 0.80 });
+      g.roundRect(hole.x - 3, hole.y - 3, hole.w + 6, hole.h + 6, 7).stroke({ width: 1, color: 0x9fd0ff, alpha: 0.16 });
+      // 초상화 받침 (성문 아치 문 안쪽)
+      g.roundRect(this.portraitX - 3, this.portraitY - 3, this.portraitW + 6, this.portraitH + 6, 7).fill({ color: 0x0b2036, alpha: 0.94 });
+      g.roundRect(this.portraitX - 3, this.portraitY - 3, this.portraitW + 6, this.portraitH + 6, 7).stroke({ width: 1.6, color: C.edge, alpha: 0.5 });
 
       const r = this.rightG;
       r.clear();
@@ -382,25 +436,26 @@
       const k = G.clamp(w / 390, 0.8, 1.3);      // 폭 기준 배율
       const ky = G.clamp(h / 844, 0.85, 1.2);    // 높이 기준 배율
       const padY = 10;
-      let st = G.clamp((w * 0.94) / 340, 0.7, 1.3);    // 상태 판
+      let st = G.clamp((w * 0.96) / (UI.hpFrameW + 8), 0.6, 1.3);    // 상태 판 (성문 체력바 틀 400 폭)
       let st2 = G.clamp((w * 0.96) / 376, 0.6, 1.3);   // 지역명·타이머
       let sm = G.clamp((w * 0.36) / 178, 0.5, 1.05);   // 미니맵
       const bandScale = w / G.W;
       const bandH = G.H * bandScale;
-      let sb = G.clamp((w - 16) / 560, 0.5, 1.1);      // 보스 HP
+      let sb = G.clamp((w - 24) / UI.bossFrameW, 0.4, 1.1);      // 보스 HP (투구 장식 덜어낸 바 트랙)
+      const bossViewH = UI.bossFrameW * (724 / 2172) * (1 - UI.bossCropY) * sb;
       const deckMin = 300 * ky;
       // 화면이 짧으면 상단 정보 블록을 통째로 줄여 월드 띠·조작부 자리를 지킨다
-      const need = () => 96 * st + 44 * st2 + 108 * sm + 12;
-      const avail = h - (bandH + 62 * sb + deckMin + padY);
+      const need = () => 133 * st + 44 * st2 + 108 * sm + 12;
+      const avail = h - (bandH + bossViewH + 8 + deckMin + padY);
       if (avail > 60 && need() > avail) {
         const f = avail / need();
         st *= f; st2 *= f; sm *= f;
       }
       // 상단: 상태 판 → 지역·타이머 → 미니맵
       const statusTop = padY;
-      const status = this._at(6, statusTop, st, 14, 12);
+      const status = this._at(4, statusTop, st, 14, 12);
       const areaX0 = w - 4 - 376 * st2;
-      const areaY0 = statusTop + 96 * st + 6;
+      const areaY0 = statusTop + 133 * st + 6;
       const area = this._at(areaX0, areaY0, st2, 892, 8);
       const mapX0 = w - 4 - 178 * sm;
       const mapY0 = areaY0 + 44 * st2 + 10;
@@ -408,10 +463,10 @@
       // 월드 띠
       const bandY = Math.round(mapY0 + 118 * sm + 6);
       const band = { x: 0, y: bandY, w, h: bandH, scale: bandScale };
-      // 보스 HP — 월드 띠 바로 아래
-      const bossX0 = (w - 560 * sb) / 2;
+      // 보스 HP — 월드 띠 바로 아래 (세로에서는 투구를 덜고 바 트랙만)
+      const bossX0 = (w - UI.bossFrameW * sb) / 2;
       const bossY0 = bandY + bandH + 4;
-      const boss = this._at(bossX0, bossY0, sb, 356, 42);
+      const boss = this._at(bossX0, bossY0, sb, 640 - UI.bossFrameW / 2, 0);
       // 중앙 안내(스킬명·구역 배너) — 월드 띠 안쪽 아래에 자막처럼 걸어 둔다
       const sp = G.clamp(w / 620, 0.58, 1);
       const promptY = bandY + bandH - 6;
@@ -441,10 +496,50 @@
       return { viewW: w, viewH: h, band, status, area, map, boss, joy, combo, prompt, buff, btn, box: { st, st2, sm, sb, k, ky } };
     }
 
+    /* Step 23 — 보스 체력바 틀 배치
+       가로: 투구 장식까지 온전한 3:1 틀을 화면 위쪽 가운데에 올린다.
+       세로: 폭이 좁아 투구를 그대로 쓰면 조작부를 덮으므로, 같은 그림에서 바 트랙(아래 64%)만
+             잘라 쓴다. 어느 쪽이든 채움·이름·배지는 틀의 같은 비율 자리로 따라간다. */
+    _layoutBossUI() {
+      const crop = this.mode === 'portrait';
+      const W = UI.bossFrameW;
+      const f = crop ? (1 - UI.bossCropY) : 1;
+      const H = W * (724 / 2172) * f;
+      const X = 640 - W / 2;
+      const Y = 0;
+      const tex = G.Assets.tex.uiBossFrame;
+      if (crop && !this._bossCropTex && tex && tex.source) {
+        const src = tex.source;
+        const h0 = Math.round(src.height * UI.bossCropY);
+        this._bossCropTex = new PIXI.Texture({ source: src, frame: new PIXI.Rectangle(0, h0, src.width, src.height - h0) });
+      }
+      if (this.bossFrame) {
+        this.bossFrame.texture = (crop && this._bossCropTex) ? this._bossCropTex : tex;
+        this.bossFrame.width = W;
+        this.bossFrame.height = H;
+        this.bossFrame.position.set(X, Y);
+      }
+      const hy = (UI.bossHole.y - (crop ? UI.bossCropY : 0)) / f;
+      const hh = UI.bossHole.h / f;
+      this.bossUI = {
+        crop, x: X, y: Y, w: W, h: H,
+        hole: { x: X + UI.bossHole.x * W, y: Y + hy * H, w: UI.bossHole.w * W, h: hh * H },
+        name: { x: X + W / 2, y: Y + (crop ? 0.84 : 0.505) * H },
+        badge: { x: X + 12, y: Y + (crop ? 0.10 : 0.427) * H },
+      };
+      if (this.bossName) { this.bossName.x = this.bossUI.name.x; this.bossName.y = this.bossUI.name.y; }
+      if (this.bossHpText) { this.bossHpText.x = this.bossUI.hole.x + this.bossUI.hole.w - 6; }
+      if (this.bossPhaseText) {
+        this.bossPhaseText.x = this.bossUI.badge.x + 26;
+        this.bossPhaseText.y = this.bossUI.badge.y + 11;
+      }
+    }
+
     /* 가로/세로 배치 적용 — 월드 띠 사각형을 돌려준다 (Battle.applyLayout 이 쓴다) */
     relayout(mode, w, h) {
       this.mode = mode;
       this.vw = w; this.vh = h;
+      this._layoutBossUI();
       const L = (mode === 'portrait') ? this._portraitLayout(w, h) : this._landscapeLayout(w, h);
       this.L = L;
       const put = (g, t) => {
@@ -540,22 +635,59 @@
       }
     }
 
+    /* 카엘 전용 스킬 그림을 쓸지 — 대검 내려찍기 그림은 카엘 스킬에만 맞는다 */
+    _kaelSkillArt() {
+      const gm = this.game;
+      const ch = gm && gm.kael && gm.kael.char;
+      return !!(ch && ch.key === 'kael' && G.Assets.tex.uiSkillReady);
+    }
+
     _drawButtons() {
       const b = this.buttons;
       const t = performance.now() / 1000;
       Object.keys(this.btnGfx || {}).forEach((k) => this.btnGfx[k].clear());
 
-      const ring = (btn, key, color, icon) => {
+      // Step 23 — 스킬 버튼 그림 : 쿨타임 0 = 사용 가능 / 쿨타임 중 = 재사용 대기. 상태가 바뀌면 톡 튄다.
+      if (this.skillArt) {
+        const useArt = this._kaelSkillArt();
+        this.skillArt.visible = !!useArt;
+        if (!useArt) this.skillArtKey = '';
+        if (useArt) {
+          const cd1 = (this.game && this.game.cooldowns && this.game.cooldowns.skill1) || 0;
+          const key = cd1 > 0 ? 'cool' : 'ready';
+          if (this.skillArtKey !== key) {
+            this.skillArtKey = key;
+            const tex = key === 'cool' ? G.Assets.tex.uiSkillCool : G.Assets.tex.uiSkillReady;
+            if (tex) this.skillArt.texture = tex;
+            this.skillArtPulse = 0.3;
+          }
+          if (this.skillArtPulse > 0) this.skillArtPulse = Math.max(0, this.skillArtPulse - 1 / 60);
+          const press = b.skill1.press > 0 ? 1 - b.skill1.press / 0.16 : 0;
+          const pop = 1 + 0.12 * (this.skillArtPulse / 0.3);
+          const d = UI.skillArt * pop * (1 - press * 0.06);
+          this.skillArt.x = b.skill1.x;
+          this.skillArt.y = b.skill1.y;
+          this.skillArt.width = d;
+          this.skillArt.height = d;
+        }
+      }
+
+      const ring = (btn, key, color, icon, plain) => {
         const g = this.btnGfx[key];
         const press = btn.press > 0 ? 1 - btn.press / 0.16 : 0;
         const r = btn.r * (1 - press * 0.06);
         g.circle(btn.x, btn.y, r + 7).fill({ color, alpha: 0.10 });
         g.circle(btn.x, btn.y, r + 3).stroke({ width: 1.2, color, alpha: 0.35 });
-        g.circle(btn.x, btn.y, r).fill({ color: 0x061424, alpha: 0.82 });
-        g.circle(btn.x, btn.y, r*.74).fill({ color, alpha: press*.22 });
-        g.circle(btn.x, btn.y, r).stroke({ width: 2.4, color, alpha: 0.9 });
-        g.circle(btn.x, btn.y, r * 0.84).stroke({ width: 1, color, alpha: 0.22 });
-        g.circle(btn.x, btn.y - r * 0.42, r * 0.72).fill({ color, alpha: 0.06 + press * 0.08 });
+        if (!plain) {
+          g.circle(btn.x, btn.y, r).fill({ color: 0x061424, alpha: 0.82 });
+          g.circle(btn.x, btn.y, r * .74).fill({ color, alpha: press * .22 });
+          g.circle(btn.x, btn.y, r).stroke({ width: 2.4, color, alpha: 0.9 });
+          g.circle(btn.x, btn.y, r * 0.84).stroke({ width: 1, color, alpha: 0.22 });
+          g.circle(btn.x, btn.y - r * 0.42, r * 0.72).fill({ color, alpha: 0.06 + press * 0.08 });
+        } else {
+          // 그림 버튼 — 테두리 링은 그림의 금테와 겹치지 않게 생략하고, 준비되면 금빛으로 한 번씩 숨쉬게 한다
+          if (key !== 'skill1') g.circle(btn.x, btn.y, r).stroke({ width: 1.6, color, alpha: 0.55 + press * 0.3 });
+        }
         icon(btn, r, g);
       };
 
@@ -578,7 +710,20 @@
             .stroke({ width: 3.4 * s, color: 0xdff0ff, alpha: 0.95 });
         }
         g.moveTo(x + 10 * s, y - 14 * s).lineTo(x + 17 * s, y - 7 * s).stroke({ width: 2 * s, color: 0x9fd0ff, alpha: 0.75 });
-      });
+      }, this._kaelSkillArt());
+      // 카엘 스킬 그림 버튼 — 쿨타임이 다 되면 금빛 테두리가 숨쉰다
+      if (this._kaelSkillArt()) {
+        const g1 = this.btnGfx.skill1;
+        const cd1 = (this.game && this.game.cooldowns && this.game.cooldowns.skill1) || 0;
+        const sb1 = b.skill1;
+        const pr = sb1.press > 0 ? 1 - sb1.press / 0.16 : 0;
+        const r1 = sb1.r * (1 - pr * 0.06);
+        if (cd1 <= 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+          g1.circle(sb1.x, sb1.y, r1 + 5 + pulse * 3).stroke({ width: 2.2, color: 0xffd166, alpha: 0.30 + 0.35 * pulse });
+        }
+      }
+
       ring(b.skill2, 'skill2', 0xb98bff, (btn, r, g) => {
         const x = btn.x, y = btn.y, s = r / 41;
         const pts = [];
@@ -624,23 +769,28 @@
       g.poly([cb.x, cb.y - cb.r - 6, cb.x + 4, cb.y - cb.r - 12, cb.x, cb.y - cb.r - 18, cb.x - 4, cb.y - cb.r - 12])
         .fill({ color: 0xffd166, alpha: 0.85 });
 
-      // AUTO 토글
+      // AUTO 토글 — Step 23 : "자동 켜짐"/"자동 꺼짐" 그림 (모드 이름은 그림 아래 한 줄)
       const ag = this.btnGfx.auto;
       const a = b.auto;
       const on = this.game && this.game.autoMode !== 'manual';
-      ag.roundRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, 14)
-        .fill({ color: on ? 0x14395c : 0x0a1626, alpha: on ? 0.88 : 0.66 });
-      ag.roundRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, 14)
-        .stroke({ width: 2, color: on ? 0x7fd8ff : 0x6a8aa8, alpha: 0.9 });
-      ag.roundRect(a.x - a.w / 2 + 3, a.y - a.h / 2 + 2.5, a.w - 6, a.h * 0.38, 10)
-        .fill({ color: 0xbfe8ff, alpha: on ? 0.10 : 0.04 });
-      const ix = a.x - a.w / 2 + 22, iy = a.y - 6;
-      ag.moveTo(ix - 8, iy + 8).lineTo(ix + 8, iy - 8).stroke({ width: 3, color: 0xdff0ff, alpha: 0.92 });
-      ag.moveTo(ix - 10, iy + 3).lineTo(ix - 2, iy + 11).stroke({ width: 2, color: 0xdff0ff, alpha: 0.7 });
-      this.autoText.x = a.x + 16;
-      this.autoText.y = a.y - 8;
-      this.autoModeText.x = a.x + 16;
-      this.autoModeText.y = a.y + 16;
+      const artW = a.w, artH = a.w / 3;
+      const artTop = a.y - a.h / 2 + 2;
+      if (this.autoArt) {
+        const tex = on ? G.Assets.tex.uiAutoOn : G.Assets.tex.uiAutoOff;
+        if (tex && this.autoArt.texture !== tex) this.autoArt.texture = tex;
+        this.autoArt.visible = !!tex;
+        this.autoArt.width = artW;
+        this.autoArt.height = artH;
+        this.autoArt.x = a.x;
+        this.autoArt.y = (artTop + artH / 2) + (a.press > 0 ? 1.5 : 0);
+      }
+      // 켜짐 상태는 그림 자체가 말해 준다 — 버튼 뒤에 옅은 빛만 깔아 준다
+      if (on) {
+        ag.roundRect(a.x - a.w / 2 + 6, artTop + 4, a.w - 12, artH - 8, 12)
+          .fill({ color: 0x7fd8ff, alpha: 0.05 });
+      }
+      this.autoModeText.x = a.x;
+      this.autoModeText.y = artTop + artH + 5;
 
       // 판정 표시 토글 (Step 10-2) — 2.5D 히트박스·피격 박스를 화면에 그린다. H 키와 같은 상태
       const jg = this.btnGfx.judge;
@@ -775,8 +925,8 @@
         const t = PIXI.Texture.from(img);
         t.source.scaleMode = 'linear';
         this.portrait.texture = t;
-        this.portrait.width = 68;
-        this.portrait.height = 68;
+        this.portrait.width = this.portraitW;
+        this.portrait.height = this.portraitH;
       }).catch(() => {});
     }
 
@@ -790,8 +940,10 @@
       const kael = game.kael;
       const g = this.bars;
       g.clear();
-      const bx = 104, bw = 224;
-      const by = 46, bh = 15;
+      // Step 23 — 채움 영역은 성문 체력바 틀의 안쪽 트랙(구멍)을 그대로 따른다
+      const hole = this._hpHole();
+      const bx = hole.x + 2, bw = hole.w - 4;
+      const by = hole.y + 2, bh = hole.h - 4;
 
       // HP: 늦게 따라오는 잔상(피해량) 위에 실제 HP
       const hpP = G.clamp(kael.hp / kael.hpMax, 0, 1);
@@ -802,6 +954,8 @@
       g.roundRect(bx + 1, by + 1, (bw - 2) * hpP, (bh - 2) * 0.46, 3).fill({ color: C.hpTop, alpha: 0.45 });
       g.roundRect(bx + 1, by + bh - 5, (bw - 2) * hpP, 3, 2).fill({ color: 0x0a5b2c, alpha: 0.5 });
       g.roundRect(bx, by, bw, bh, 5).stroke({ width: 1.2, color: 0x9fe8b8, alpha: 0.55 });
+      this._hpTrack = { x: bx, y: by, w: bw, h: bh };
+      this._hpFill = { x: bx, y: by, w: bw * hpP, h: bh };
       for (let i = 1; i < 6; i++) {
         g.rect(bx + (bw / 6) * i, by + 1, 1, bh - 2).fill({ color: 0x03140b, alpha: 0.5 });
       }
@@ -812,7 +966,7 @@
       }
 
       // MP
-      const my = 70, mh = 9;
+      const my = hole.y + hole.h + 8, mh = 8;
       const mpP = G.clamp(kael.mp / kael.mpMax, 0, 1);
       this.mpGhost = G.lerp(this.mpGhost, mpP, 1 - Math.pow(0.002, dt));
       g.roundRect(bx, my, bw, mh, 4).fill({ color: C.mpDark, alpha: 0.95 });
@@ -842,27 +996,27 @@
         if (this.mapLabel.text !== lbl) this.mapLabel.text = lbl;
       }
 
-      // 보스 HP
+      // 보스 HP — Step 23 : 뿔기사 투구 틀 안쪽 트랙에 채운다
       this.bossG.clear();
       if (game.boss && game.boss.alive) {
         const p = G.clamp(game.boss.hp / game.boss.hpMax, 0, 1);
-        const bx2 = 356, by2 = 68, bw2 = 560, bh2 = 26;
-        plate(this.bossG, bx2, by2, bw2, bh2, 9, C.plate, 0.66);
-        this.bossG.roundRect(bx2 + 3, by2 + 3, bw2 - 6, bh2 - 6, 6).fill({ color: 0x2a0a10, alpha: 0.92 });
-        this.bossG.roundRect(bx2 + 4, by2 + 4, (bw2 - 8) * this.bossGhost(), bh2 - 8, 5).fill({ color: 0xff9aa6, alpha: 0.4 });
-        this.bossG.roundRect(bx2 + 4, by2 + 4, (bw2 - 8) * p, bh2 - 8, 5).fill({ color: C.red, alpha: 0.96 });
-        this.bossG.roundRect(bx2 + 4, by2 + 4, (bw2 - 8) * p, (bh2 - 8) * 0.45, 4).fill({ color: 0xff9aa6, alpha: 0.45 });
+        const B = this.bossUI || { hole: { x: 434, y: 100, w: 411, h: 30 }, name: { x: 640, y: 138 }, badge: { x: 392, y: 72 } };
+        const bx2 = B.hole.x + 2, by2 = B.hole.y + 2, bw2 = B.hole.w - 4, bh2 = B.hole.h - 4;
+        if (this.bossFrame) this.bossFrame.visible = true;
+        this.bossG.roundRect(bx2, by2, bw2, bh2, 4).fill({ color: 0x2a0a10, alpha: 0.94 });
+        this.bossG.roundRect(bx2, by2, bw2 * this.bossGhost(), bh2, 4).fill({ color: 0xff9aa6, alpha: 0.4 });
+        this.bossG.roundRect(bx2, by2, bw2 * p, bh2, 4).fill({ color: C.red, alpha: 0.96 });
+        this.bossG.roundRect(bx2, by2, bw2 * p, bh2 * 0.45, 3).fill({ color: 0xff9aa6, alpha: 0.45 });
+        this._bossTrack = { x: bx2, y: by2, w: bw2, h: bh2 };
+        this._bossFill = { x: bx2, y: by2, w: bw2 * p, h: bh2 };
         for (let i = 1; i < 10; i++) {
-          this.bossG.rect(bx2 + 4 + ((bw2 - 8) / 10) * i, by2 + 4, 1, bh2 - 8).fill({ color: 0x1a0408, alpha: 0.45 });
+          this.bossG.rect(bx2 + (bw2 / 10) * i, by2, 1, bh2).fill({ color: 0x1a0408, alpha: 0.45 });
         }
-        outline(this.bossG, bx2, by2, bw2, bh2, 9, 0xff8a99, 0.55, 1.6);
-        diamond(this.bossG, bx2, by2 + bh2 / 2, 7, C.gold, 0.9);
-        diamond(this.bossG, bx2 + bw2, by2 + bh2 / 2, 7, C.gold, 0.9);
         this.bossName.text = game.boss.name;
         this.bossName.alpha = 1;
         this.bossHpText.text = `${G.num(game.boss.hp)} / ${G.num(game.boss.hpMax)}`;
         this.bossHpText.alpha = 1;
-        this.bossHpText.y = 92;
+        this.bossHpText.y = by2 + bh2 / 2;
         // 페이즈 배지 — P1/P2/P3 색·단계 점·전환 시 한 번 튀는 피드백 (Step 19)
         const ph = game.boss.phaseKey || 'P1';
         if (this.bossPhaseText.text !== ph) this.bossPhaseText.text = ph;
@@ -874,16 +1028,20 @@
         const bs = 1 + 0.45 * (this._badgeT / 0.55);
         this.bossPhaseText.scale.set(bs, bs);
         // 배지 판·단계 점은 보스 바를 그리는 이 그래픽에 함께 그림
-        this.bossG.roundRect(358, 40, 52, 22, 7).fill({ color: 0x140a06, alpha: 0.92 });
-        this.bossG.roundRect(358, 40, 52, 22, 7).stroke({ width: 1.6, color: col, alpha: 0.95 });
+        const bd = B.badge;
+        this.bossG.roundRect(bd.x, bd.y, 52, 22, 7).fill({ color: 0x140a06, alpha: 0.92 });
+        this.bossG.roundRect(bd.x, bd.y, 52, 22, 7).stroke({ width: 1.6, color: col, alpha: 0.95 });
         const total = (game.boss.phases && game.boss.phases.length) || 2;
         const idx = game.boss.phaseIdx | 0;
         for (let i = 0; i < total; i++) {
-          const px2 = 420 + i * 11;
-          diamond(this.bossG, px2, 51, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
+          const px2 = bd.x + 62 + i * 11;
+          diamond(this.bossG, px2, bd.y + 11, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
         }
         this.bossPips.visible = false;      // 판은 bossG 에 그린다 (한 그룹으로 정렬) 
       } else {
+        if (this.bossFrame) this.bossFrame.visible = false;
+        this._bossFill = null;
+        this._bossTrack = null;
         this.bossName.alpha = 0;
         this.bossHpText.alpha = 0;
         this.bossPhaseText.alpha = 0;
@@ -930,15 +1088,23 @@
       const sweepCd = (key, btn, cur, max) => {
         const t2 = this.cdTexts[key];
         const fx = this.btnFxGfx[key];
+        // 그림 버튼(카엘 스킬)은 부채꼴로 덮지 않고 테두리 진행 호로 남은 시간을 보여 준다
+        const ringStyle = key === 'skill1' && this._kaelSkillArt();
         if (cur > 0) {
           const p = G.clamp(cur / max, 0, 1);
           t2.visible = cur >= 0.1;
           t2.text = cur.toFixed(1) + "s";
           t2.x = btn.x; t2.y = btn.y;
-          fx.moveTo(btn.x, btn.y);
-          fx.arc(btn.x, btn.y, btn.r * 0.98, -Math.PI / 2, -Math.PI / 2 + G.TAU * p);
-          fx.closePath();
-          fx.fill({ color: 0x02060c, alpha: 0.55 });
+          if (ringStyle) {
+            fx.arc(btn.x, btn.y, btn.r - 1, -Math.PI / 2, -Math.PI / 2 + G.TAU * p)
+              .stroke({ width: 4.5, color: 0x8fc4ff, alpha: 0.95 });
+            t2.y = btn.y + 21;      // 그림 속 모래시계를 가리지 않게 아래쪽에 남은 초를 둔다
+          } else {
+            fx.moveTo(btn.x, btn.y);
+            fx.arc(btn.x, btn.y, btn.r * 0.98, -Math.PI / 2, -Math.PI / 2 + G.TAU * p);
+            fx.closePath();
+            fx.fill({ color: 0x02060c, alpha: 0.55 });
+          }
         } else t2.visible = false;
         // 준비 여부 — 다 되면 버튼 아래에 초록 '준비', 키 표시도 밝아진다 (Step 19)
         const rt = this.readyTexts[key];

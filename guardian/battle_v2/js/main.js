@@ -479,6 +479,67 @@
         walk(game.overlay);
         return out;
       },
+      /* Step 23 — 신규 UI 자산 적용 상태 (체력바 틀 · 스킬 버튼 그림 · 자동전투 토글)
+         자산이 실제로 로드됐는지, 지금 어느 상태 그림이 떠 있는지 그대로 돌려준다. */
+      hudUI: () => {
+        const h = game.hud;
+        if (!h) return null;
+        const tex = G.Assets.tex || {};
+        const box = (o) => {
+          if (!o || o.destroyed || !o.visible) return null;
+          const b = o.getBounds();
+          return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
+        };
+        const skillTex = h.skillArt ? h.skillArt.texture : null;
+        const autoTex = h.autoArt ? h.autoArt.texture : null;
+        return {
+          assets: {
+            hp: !!tex.uiHpFrame, boss: !!tex.uiBossFrame,
+            skillReady: !!tex.uiSkillReady, skillCool: !!tex.uiSkillCool,
+            window: !!tex.uiRewardWindow, slot: !!tex.uiRewardSlot, coin: !!tex.uiRewardCoin,
+            claim: !!tex.uiRewardClaim, claimed: !!tex.uiRewardClaimed,
+            autoOn: !!tex.uiAutoOn, autoOff: !!tex.uiAutoOff,
+          },
+          hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
+            track: h._hpTrack || null, fill: h._hpFill || null },
+          boss: { crop: !!(h.bossUI && h.bossUI.crop), box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.hole : null,
+            track: h._bossTrack || null, fill: h._bossFill || null },
+          skill: {
+            art: box(h.skillArt),
+            state: (h.skillArt && h.skillArt.visible)
+              ? (skillTex === tex.uiSkillCool ? 'cooldown' : (skillTex === tex.uiSkillReady ? 'ready' : null))
+              : null,
+            cd: game.cooldowns ? +game.cooldowns.skill1.toFixed(2) : null,
+          },
+          auto: {
+            mode: game.autoMode, on: game.autoMode !== 'manual',
+            art: box(h.autoArt),
+            tex: autoTex === tex.uiAutoOn ? 'on' : (autoTex === tex.uiAutoOff ? 'off' : null),
+          },
+        };
+      },
+      /* Step 23 — 승리 보상창(보상 슬롯·금화·보상 받기↔수령 완료) 상태 */
+      rewardInfo: () => {
+        const tex = G.Assets.tex || {};
+        const box = (o) => {
+          if (!o || o.destroyed) return null;
+          const b = o.getBounds();
+          return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
+        };
+        const win = (game.overlay && game.overlay.children) ? game.overlay.children.find((c) => c.isSprite && c.texture === tex.uiRewardWindow) : null;
+        return {
+          active: !!game.resultActive,
+          window: box(game.rewardWindowSprite || win),
+          slot: box(game.rewardSlot),
+          coin: box(game.rewardCoin),
+          claim: box(game.claimSprite),
+          claimBtn: game.resultClaimBtn ? { ...game.resultClaimBtn } : null,
+          claimed: !!game.rewardClaimed,
+          claimTex: !game.claimSprite ? null : (game.claimSprite.texture === tex.uiRewardClaimed ? 'claimed' : 'claim'),
+          rewardText: game.rewardText && !game.rewardText.destroyed ? game.rewardText.text : null,
+        };
+      },
+      claimReward: () => game._claimReward(),
       rewardText: () => (game.rewardText && !game.rewardText.destroyed ? game.rewardText.text : null),
       stageFlow: () => ({ stage: game.stage ? game.stage.key : null, order: game.stage ? game.stage.order : null,
         phase: game.phase, waveIndex: game.waveIndex, waveCount: game.waves.length,

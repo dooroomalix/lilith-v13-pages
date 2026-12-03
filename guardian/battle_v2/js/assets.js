@@ -10,6 +10,19 @@
     portraitSena: 'assets/portrait_sena.webp',
     scout: 'assets/mon_scout.webp',
     boss: 'assets/boss.webp',
+    /* Step 23 — 성문 석조·황동 톤 UI 자산 (원본 PNG 무수정, 배포용 WebP 사본)
+       전부 RGBA 투명 배경이고 본체 알파는 255로 정규화해 두었다(비침 방지). */
+    uiHpFrame: 'assets/ui/hp_bar_frame_b.webp',            // 플레이어 체력바 틀 (낡은 성문 문양 B안)
+    uiBossFrame: 'assets/ui/boss_hp_bar_frame.webp',       // 보스 체력바 틀 (중앙 뿔기사 투구)
+    uiSkillReady: 'assets/ui/skill_btn_kail_slash_ready.webp',      // 카엘 대검 내려찍기 — 사용 가능
+    uiSkillCool: 'assets/ui/skill_btn_kail_slash_cooldown.webp',    // 같은 버튼 — 재사용 대기
+    uiRewardWindow: 'assets/ui/reward_window.webp',        // 전투 보상창
+    uiRewardSlot: 'assets/ui/reward_item_slot.webp',       // 보상 아이템 슬롯
+    uiRewardCoin: 'assets/ui/reward_coin_icon.webp',       // 성문 문양 금화 아이콘
+    uiRewardClaim: 'assets/ui/reward_btn_claim.webp',      // "보상 받기" (문구 박힘)
+    uiRewardClaimed: 'assets/ui/reward_btn_claimed.webp',  // "수령 완료" + 체크 배지
+    uiAutoOn: 'assets/ui/auto_btn_on.webp',                // "자동 켜짐"
+    uiAutoOff: 'assets/ui/auto_btn_off.webp',              // "자동 꺼짐"
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)
