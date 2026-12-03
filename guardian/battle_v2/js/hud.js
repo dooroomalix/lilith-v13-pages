@@ -489,7 +489,7 @@
       place('potion', w - 44 * k, h - 156 * ky, 28 * k, 32);
       place('skill2', w - 204 * k, h - 234 * ky, 34 * k, 41);
       place('coop', w - 88 * k, h - 240 * ky, 32 * k, 40);
-      place('auto', w - 314 * k, h - 286 * ky, 0.8 * k, 1);
+      place('auto', w - 314 * k, h - 252 * ky, 0.8 * k, 1);
       // 판정 토글은 세로에서 보스 바·미니맵과 부딪치지 않는 왼쪽 빈 줄에 따로 둔다 (Step 19)
       const judgeY = areaY0 + 44 * st2 + 36;
       place('judge', 58 * (w / 390), judgeY, Math.min(1, k * 1.02), 1);
