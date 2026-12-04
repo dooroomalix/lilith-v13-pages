@@ -270,6 +270,8 @@
       },
       killBoss: () => { if (game.boss) { game.stats.damage += Math.round(game.boss.hp); game.boss.takeDamage(99999, { crit: true }); } },
       forceBoss: () => game.enterBossPhase(),
+      /* Step 25 — 검증용: 정밀 회피 반격 창을 직접 열고 닫는다 (표식 표시 확인) */
+      forcePerfectWindow: (v) => { game.perfectWindow = !!v; return game.perfectWindow; },
       // ---- Step 9-2 : 보스 2페이즈 ----
       setBossHp: (ratio) => {
         if (!game.boss) return null;
@@ -523,6 +525,29 @@
             mode: game.autoMode, on: game.autoMode !== 'manual',
             art: box(h.autoArt),
             tex: autoTex === tex.uiAutoOn ? 'on' : (autoTex === tex.uiAutoOff ? 'off' : null),
+          },
+          /* Step 25 — 물약 그림·수량 배지, 스킬2 준비 배지, 정밀 회피 표식 */
+          potion: {
+            count: game.potions,
+            art: box(h.potionArt),
+            tex: !h.potionArt || !h.potionArt.visible ? null : (h.potionArt.texture === tex.uiPotionFull ? 'full' : (h.potionArt.texture === tex.uiPotionEmpty ? 'empty' : null)),
+            badge: box(h.potionBadge),
+            label: h.potionLabel ? h.potionLabel.text : null,
+            labelPos: h.potionLabel ? { x: +h.potionLabel.x.toFixed(1), y: +h.potionLabel.y.toFixed(1) } : null,
+          },
+          skillBadge: {
+            art: box(h.skillBadge),
+            tex: !h.skillBadge || !h.skillBadge.visible ? null : (h.skillBadge.texture === tex.uiSkillBadgeCool ? 'cool' : (h.skillBadge.texture === tex.uiSkillBadgeReady ? 'ready' : null)),
+            cd: game.cooldowns ? +game.cooldowns.skill2.toFixed(2) : null,
+          },
+          cue: {
+            window: !!game.perfectWindow,
+            art: box(h.cue),
+            tex: h.cue && h.cue.visible && h.cue.texture === tex.uiCueDodge ? 'dodge' : null,
+            kael: game.kael ? { x: +game.kael.x.toFixed(1), y: +game.kael.y.toFixed(1) } : null,
+            kaelBox: (() => { try { const b = game.kael.obj.getBounds();
+              return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) }; }
+              catch (e) { return null; } })(),
           },
           /* Step 24 — 전투·이동 버튼 그림 상태 (실제 입력·쿨타임·이동 연동) */
           btns: {

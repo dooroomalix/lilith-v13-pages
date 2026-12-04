@@ -6,6 +6,10 @@
  *   · 기본 공격(J)·점프(Space) — 실제 입력 동안 눌림 그림, 떼면 기본 그림
  *   · 회피(Shift) — 실제 쿨타임과 연동 (사용 가능 ↔ 재사용 대기)
  *   · 좌우 이동(◀/▶ · A/D) — 아치형 석조 버튼, 누르고 있는 동안 눌림 그림 + 실제 이동
+ * Step 25 — 물약 버튼 그림(가득/소진)+수량 배지, 스킬2 준비/대기 배지, 정밀 회피 타이밍 표식.
+ *   · 물약(Q) — 보유 수량이 0이면 빈 병, 남아 있으면 가득 찬 병 (수치는 배지 판 위에)
+ *   · 스킬2(L) — 쿨타임 0 = 섬광 배지, 쿨타임 중 = 모래시계 배지 (모서리에 작게)
+ *   · 정밀 회피 — 보스 '암흑의 심판' 반격 창(perfectWindow)에 장화 위에 괄호 표식
  * 원본 PNG 는 tools_sd/prep_ui_assets.py 가 WebP 사본으로 만들어 두고, 게임은 사본만 읽는다. */
 (function () {
   const C = {
@@ -38,6 +42,8 @@
     /* Step 24 — 전투·이동 버튼 그림 지름 (버튼 지름의 약 2.1배 — 금테가 링 밖으로 살짝 나온다) */
     attackArt: 126, jumpArt: 70, dodgeArt: 80, moveArt: 86,
     autoW: 170, autoH: 70,  // 자동전투 토글 — 그림(170×57) + 모드 이름 줄
+    /* Step 25 — 물약 물건 그림·배지, 스킬 배지, 정밀 회피 표식 */
+    potionArt: 68, potionBadgeW: 42, skillBadge: 32, cueSize: 92,
   };
 
   /* 모서리가 잘린 판타지 패널 경로 */
@@ -117,6 +123,7 @@
       this.gArea.addChild(this.muteG);
 
       this.potionLabel = new PIXI.Text({ text: '3', style: G.style({ fontSize: 15, fill: 0xffffff, fontWeight: '900' }) });
+      this.potionLabel.anchor.set(0.5);
       this.potionLabel.zIndex = 8;
       this.gBuff.addChild(this.buffG = new PIXI.Graphics());
       this.hpGhost = 1;
@@ -336,6 +343,28 @@
       mkArt('dodge', G.Assets.tex.uiDodgeReady, UI.dodgeArt);
       mkArt('moveLeft', G.Assets.tex.uiMoveLeftNormal, UI.moveArt);
       mkArt('moveRight', G.Assets.tex.uiMoveRightNormal, UI.moveArt);
+      /* Step 25 — 물약 버튼 그림(가득/소진)과 수량 배지 판
+         고리(btnFx)는 그대로 두고 그 안쪽에 물건 그림을 넣는다. 수치는 배지 판 가운데. */
+      this.potionArt = new PIXI.Sprite(G.Assets.tex.uiPotionFull);
+      this.potionArt.anchor.set(0.5);
+      this.potionArt.visible = false;
+      this.gBtn.potion.addChildAt(this.potionArt, 0);
+      this.potionBadge = new PIXI.Sprite(G.Assets.tex.uiPotionBadge);
+      this.potionBadge.anchor.set(0.5);
+      this.potionBadge.visible = false;
+      this.gBtn.potion.addChildAt(this.potionBadge, 1);
+      this.potionArtKey = '';
+      /* 스킬2(L) 모서리의 준비/대기 배지 */
+      this.skillBadge = new PIXI.Sprite(G.Assets.tex.uiSkillBadgeReady);
+      this.skillBadge.anchor.set(0.5);
+      this.skillBadge.visible = false;
+      this.gBtn.skill2.addChildAt(this.skillBadge, 1);
+      this.skillBadgeKey = '';
+      /* 정밀 회피 타이밍 표식 — 카엘 머리 위 */
+      this.cue = new PIXI.Sprite(G.Assets.tex.uiCueDodge);
+      this.cue.anchor.set(0.5, 1);
+      this.cue.visible = false;
+      root.addChild(this.cue);
       // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
       this.bossPips = new PIXI.Graphics();
       root.addChild(this.bossPips);
@@ -737,6 +766,49 @@
       const hasMoveR = art('moveRight', tex.uiMoveRightNormal, tex.uiMoveRightPressed, moveR);
       this._dodgeArtShown = hasDodge;
 
+      /* Step 25 — 물약 그림(가득/소진) · 수량 배지 · 스킬2 준비/대기 배지 */
+      const potions = (this.game && this.game.potions) || 0;
+      const potionTex = potions > 0 ? tex.uiPotionFull : tex.uiPotionEmpty;
+      if (this.potionArt) {
+        this.potionArt.visible = !!potionTex;
+        if (potionTex) {
+          if (this.potionArt.texture !== potionTex) this.potionArt.texture = potionTex;
+          const pb0 = b.potion;
+          const pr0 = pb0.press > 0 ? 1 - pb0.press / 0.16 : 0;
+          const d0 = UI.potionArt * (1 - pr0 * 0.06);
+          this.potionArt.x = pb0.x;
+          this.potionArt.y = pb0.y + (pb0.press > 0 ? 1 : 0);
+          this.potionArt.width = d0;
+          this.potionArt.height = d0;
+        }
+      }
+      const hasPotionArt = !!(this.potionArt && this.potionArt.visible);
+      if (this.potionBadge) {
+        const pb1 = b.potion;
+        const bw = UI.potionBadgeW, bh = bw * 122 / 220;
+        this.potionBadge.visible = !!tex.uiPotionBadge;
+        this.potionBadge.width = bw;
+        this.potionBadge.height = bh;
+        this.potionBadge.x = pb1.x + pb1.r * 0.40;
+        this.potionBadge.y = pb1.y + pb1.r * 0.72;
+      }
+      if (this.skillBadge) {
+        const cd2 = (this.game && this.game.cooldowns && this.game.cooldowns.skill2) || 0;
+        const key2 = cd2 > 0 ? 'cool' : 'ready';
+        const sTex = key2 === 'cool' ? tex.uiSkillBadgeCool : tex.uiSkillBadgeReady;
+        this.skillBadge.visible = !!sTex;
+        if (sTex) {
+          if (this.skillBadgeKey !== key2) { this.skillBadgeKey = key2; this.skillBadge.texture = sTex; }
+          const sb = b.skill2;
+          const d2 = UI.skillBadge * (cd2 > 0 ? 1 : 1 + 0.05 * Math.sin(t * 6));
+          this.skillBadge.width = d2;
+          this.skillBadge.height = d2;
+          this.skillBadge.x = sb.x + sb.r * 0.62;
+          this.skillBadge.y = sb.y - sb.r * 0.62;
+          this.skillBadge.alpha = cd2 > 0 ? 0.88 : 0.96;
+        }
+      }
+
       const ring = (btn, key, color, icon, plain) => {
         const g = this.btnGfx[key];
         const press = btn.press > 0 ? 1 - btn.press / 0.16 : 0;
@@ -808,7 +880,7 @@
         g.roundRect(btn.x - 8, btn.y - 3, 16, 13, 3).fill({color:0x19b987,alpha:.95});
         g.rect(btn.x - 6, btn.y - 18, 12, 7).fill({color:0xd9fff1});
         g.moveTo(btn.x - 5,btn.y - 8).lineTo(btn.x - 5,btn.y + 6).stroke({width:2,color:0xffffff,alpha:.75});
-      });
+      }, hasPotionArt);
       ring(b.dodge, 'dodge', 0xffffff, (btn, r, g) => {
         const x = btn.x, y = btn.y, s = r / 37;
         const a0 = Math.PI * 0.25, a1 = Math.PI * 1.55;
@@ -1218,7 +1290,8 @@
 
       // 물약 수량 및 버프 잔여시간 게이지
       this.potionLabel.text = String(game.potions);
-      this.potionLabel.x = b.potion.x + 17; this.potionLabel.y = b.potion.y + 9;
+      this.potionLabel.x = b.potion.x + b.potion.r * 0.40;
+      this.potionLabel.y = b.potion.y + b.potion.r * 0.72 - 0.5;
       this.buffG.clear();
       if (game.buffTime > 0) {
         this.buffG.roundRect(862, 671, 104, 5, 2).fill({ color: 0x17452c, alpha: 0.9 });
@@ -1227,6 +1300,7 @@
       this._drawAuto(game);
       this._drawButtons();
       this._drawJoystick();
+      this._drawCue(game);
 
       // 미니맵 점
       const m = this.minimapDots;
@@ -1312,6 +1386,33 @@
       if (this.coopLabel.text !== sub) this.coopLabel.text = sub;
       this.coopLabel.style.fill = active ? 0xffe9a8 : ready ? 0xffe9a8 : 0x9fb8d0;
       this.coopLabel.alpha = active || ready ? 1 : 0.9;
+    }
+
+    /* 정밀 회피 타이밍 표식 (Step 25) — 보스 '암흑의 심판' 반격 창(perfectWindow)에만
+       카엘 머리 위에 회피 표식을 띄운다. 창이 닫히면 바로 사라진다.
+       위치는 카엘 그림의 실제 화면 경계에서 계산한다 — 가로·세로·줌이 달라도 머리 위에 붙는다. */
+    _drawCue(game) {
+      const c = this.cue;
+      if (!c) return;
+      const tex = G.Assets.tex ? G.Assets.tex.uiCueDodge : null;
+      const k = game && game.kael;
+      const on = !!(tex && game && game.perfectWindow && k && k.state !== 'dead' && k.obj && k.obj.getBounds);
+      c.visible = on;
+      if (!on) return;
+      if (c.texture !== tex) c.texture = tex;
+      let bx = null;
+      try { bx = k.obj.getBounds(); } catch (e) { bx = null; }
+      if (!bx || !bx.width) { c.visible = false; return; }
+      const par = c.parent || this.root;
+      const lp = par.toLocal(new PIXI.Point(bx.x + bx.width / 2, bx.y));
+      const sc = Math.max(0.0001, (par.worldTransform ? par.worldTransform.a : 1));
+      const pulse = 1 + 0.06 * Math.sin((game.time || 0) * 12);
+      const d = (UI.cueSize / sc) * pulse;
+      c.width = d;
+      c.height = d;
+      c.x = lp.x;
+      c.y = lp.y - 2 / sc;
+      c.alpha = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin((game.time || 0) * 10));
     }
 
     _drawAuto(game) {

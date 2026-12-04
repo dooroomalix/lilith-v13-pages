@@ -34,6 +34,13 @@
     uiMoveLeftPressed: 'assets/ui/move_btn_left_pressed.webp', // 왼쪽 이동 — 눌림 (음각 화살표)
     uiMoveRightNormal: 'assets/ui/move_btn_right_normal.webp',
     uiMoveRightPressed: 'assets/ui/move_btn_right_pressed.webp',
+    /* Step 25 — 물약 버튼 그림(가득/소진)·수량 배지, 스킬 준비/대기 배지, 정밀 회피 타이밍 표식 */
+    uiPotionFull: 'assets/ui/reward_potion_full.webp',      // 물약 남음 — 가득 찬 병
+    uiPotionEmpty: 'assets/ui/reward_potion_empty.webp',    // 물약 0 — 빈 병
+    uiPotionBadge: 'assets/ui/reward_potion_count_badge.webp', // 수량 배지 판 (석조·황동)
+    uiSkillBadgeReady: 'assets/ui/skill_badge_ready_sparkle.webp',       // 스킬 준비 — 섬광 배지
+    uiSkillBadgeCool: 'assets/ui/skill_badge_cooldown_hourglass.webp',   // 스킬 대기 — 모래시계 배지
+    uiCueDodge: 'assets/ui/dodge_now_cue.webp',             // 회피 입력 타이밍 — 장화 양옆 황동 괄호
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)
