@@ -1,4 +1,20 @@
-# 마지막 성문의 수호자 · v5.23.0-build630 (Step 24 전투·이동 버튼 UI 세트 적용 · 로컬 전수 통과. 아래 Step 22 최종 공식 릴리즈)
+# 마지막 성문의 수호자 · v5.24.0-build640 (Step 25 물약 버튼 그림·스킬 배지·정밀 회피 표식 적용 · 로컬·라이브 통과. 아래 Step 22 최종 공식 릴리즈)
+
+
+## Step 25 — 물약 버튼 그림화 · 스킬2 준비/대기 배지 · 정밀 회피 타이밍 표식 (v5.24.0-build640, 2026-12-04)
+
+### 1. 적용 자산과 위치
+| 자산 (원본 PNG → 배포 WebP) | 적용 위치 | 상태 전환 |
+|---|---|---|
+| `reward_potion_full.png` · `reward_potion_empty.png` | 물약(Q) 버튼 68px | 수량 > 0 = 가득 찬 병 / 0 = 빈 병 |
+| `reward_potion_count_badge.png` | 물약 버튼 오른쪽 아래 배지 판 42px | 수량 숫자가 배지 판 가운데에 표시 |
+| `skill_badge_ready_sparkle.png` · `skill_badge_cooldown_hourglass.png` | 스킬2(L) 버튼 오른쪽 위 모서리 32px | 쿨타임 0 = 섬광 배지 / 대기 중 = 모래시계 배지 |
+| `dodge_now_cue.png` | 카엘 머리 위 92px | 보스 ‘암흑의 심판’ 반격 창(perfectWindow)에만 표시, 창이 닫히면 사라짐 |
+
+### 2. 검증 · 배포
+- `tools_sd/verify_workflow_step25.py` **22/22**(로컬·라이브 동일) — 자산 6종 로드, 실제 수량·쿨타임 연동, 실제 보스 예고에서 표식 동시 표시, 390×844·360×780, 콘솔·페이지·HTTP 0.
+- 본편 `v5.24.0-build640`(쿼리 r=38 · 에셋 토큰 a5.18.0) · 커밋 `b709205` · Pages success. 외전 무변경(`XMAS-2.7.7-build107`).
+
 
 
 ## Step 24 — 전투·이동 버튼 UI 세트 적용 (v5.23.0-build630, 2026-12-03)
