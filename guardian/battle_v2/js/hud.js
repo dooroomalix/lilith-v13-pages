@@ -30,14 +30,17 @@
 
   /* Step 23 — 원본 PNG 픽셀 기준 정규화 좌표 (assets/ui/*.png)
      hp_bar_frame_b.png   2172×724 · 안쪽 트랙 = x 453..2003, y 347..475
-     boss_hp_bar_frame.png 2172×724 · 안쪽 트랙 = x 227..1944, y 428..554
-     보스 틀은 세로 화면에서 투구 장식을 덜어내고 바 트랙만 남긴다(0.36 아래 크롭). */
+     보스 틀은 세로 화면에서 투구 장식을 덜어내고 바 트랙만 남긴다(0.36 아래 크롭).
+     Step 26 — 보스 체력바를 A안(틀+코드 채움)에서 B안 3층(빈 틀·붉은 잔량 필·저체력 사선)으로 교체.
+       빈 틀 원본 2172×724 의 실제 그림 영역 = x 24..2166, y 99..610 · 안쪽 트랙 = x 373..2095, y 321..414
+       붉은 필 원본 1774×887 의 실제 붉은 영역 = x 24..1749, y 409..477 (가로만 크롭해 HP% 1:1) */
   const UI = {
     hpHole: { x: 453 / 2172, w: (2003 - 453) / 2172, y: 347 / 724, h: (475 - 347) / 724 },
-    bossHole: { x: 227 / 2172, w: (1944 - 227) / 2172, y: 428 / 724, h: (554 - 428) / 724 },
-    bossCropY: 0.36,
+    bossSrc: { x0: 24, y0: 99, x1: 2166, y1: 610 },
+    bossTrack: { x0: 373, y0: 321, x1: 2095, y1: 414 },
+    bossFill: { x0: 24, y0: 409, x1: 1749, y1: 477 },
     hpFrameW: 400,          // 플레이어 체력바 틀 (3:1 고정비)
-    bossFrameW: 520,        // 보스 체력바 틀 (3:1 고정비)
+    bossFrameW: 520,        // 보스 체력바 틀 (빈 틀 그림 영역 기준)
     skillArt: 88,           // 스킬 버튼 그림 지름 (버튼 반지름 41 × 2 + 테두리 여유)
     /* Step 24 — 전투·이동 버튼 그림 지름 (버튼 지름의 약 2.1배 — 금테가 링 밖으로 살짝 나온다) */
     attackArt: 126, jumpArt: 70, dodgeArt: 80, moveArt: 86,
@@ -142,7 +145,8 @@
         this.nameText, this.classText, this.hpNum, this.mpNum]);
       put(this.gArea, [this.rightG, this.areaText, this.timerText]);
       put(this.gMap, [this.minimapG, this.minimapDots, this.mapLabel]);
-      put(this.gBoss, [this.bossFrame, this.bossG, this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
+      put(this.gBoss, [this.bossFrame, this.bossGhostG, this.bossFill, this.bossSlash, this.bossTicks, this.bossG,
+        this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
       put(this.gJoy, [this.joyG]);
       put(this.gPrompt, [this.promptText, this.phaseText]);
       put(this.gCombo, [this.comboText, this.comboSub]);
@@ -249,12 +253,29 @@
       root.addChild(this.minimapDots);
 
       // ---- 보스 HP ----
-      // Step 23 — 중앙 뿔기사 투구가 달린 보스 체력바 틀. 그림은 bossG(채움·배지) 뒤에 깔린다.
-      this.bossFrameH = UI.bossFrameW * 724 / 2172;
-      this.bossFrame = new PIXI.Sprite(G.Assets.tex.uiBossFrame);
+      // Step 26 — B안 3층: ① 빈 틀(석조·뿔기사 투구·붉은 깃발) ② 붉은 잔량 필(HP% 1:1 가로 크롭)
+      //                        ③ 저체력 경고 사선(HP 35% 아래에서 천천히 깜박)
+      this.bossFrame = new PIXI.Sprite(this._bossFrameTex());
       this.bossFrame.visible = false;
       root.addChild(this.bossFrame);
-      this._bossCropTex = null;
+      this.bossGhostG = new PIXI.Graphics();     // 잔상(방금 잃은 체력)
+      root.addChild(this.bossGhostG);
+      this.bossFill = new PIXI.Sprite(G.Assets.tex.uiBossFill);
+      this.bossFill.visible = false;
+      root.addChild(this.bossFill);
+      this.bossMask = new PIXI.Graphics();       // 잔량 필의 오른쪽을 HP% 만큼 잘라낸다
+      this.bossMask.rect(0, 0, 1, 1).fill({ color: 0xffffff });
+      root.addChild(this.bossMask);
+      this.bossFill.mask = this.bossMask;
+      this.bossSlash = new PIXI.Sprite(G.Assets.tex.uiBossSlash);  // 저체력 경고 사선 (바 안으로만 보이게 마스크)
+      this.bossSlash.visible = false;
+      root.addChild(this.bossSlash);
+      this.bossSlashMask = new PIXI.Graphics();
+      this.bossSlashMask.rect(0, 0, 1, 1).fill({ color: 0xffffff });
+      root.addChild(this.bossSlashMask);
+      this.bossSlash.mask = this.bossSlashMask;
+      this.bossTicks = new PIXI.Graphics();      // 10% 눈금
+      root.addChild(this.bossTicks);
       this.bossG = new PIXI.Graphics();
       root.addChild(this.bossG);
       this.bossName = this._text('bossname', '', G.style({ fontSize: 16, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 2, stroke: { color: 0x2a0408, width: 5 } }), root);
@@ -497,8 +518,8 @@
       let sm = G.clamp((w * 0.36) / 178, 0.5, 1.05);   // 미니맵
       const bandScale = w / G.W;
       const bandH = G.H * bandScale;
-      let sb = G.clamp((w - 24) / UI.bossFrameW, 0.4, 1.1);      // 보스 HP (투구 장식 덜어낸 바 트랙)
-      const bossViewH = UI.bossFrameW * (724 / 2172) * (1 - UI.bossCropY) * sb;
+      let sb = G.clamp((w - 24) / UI.bossFrameW, 0.4, 1.1);      // 보스 HP (빈 틀 그림 영역)
+      const bossViewH = UI.bossFrameW * ((UI.bossSrc.y1 - UI.bossSrc.y0) / (UI.bossSrc.x1 - UI.bossSrc.x0)) * sb;
       const deckMin = 300 * ky;
       // 화면이 짧으면 상단 정보 블록을 통째로 줄여 월드 띠·조작부 자리를 지킨다
       const need = () => 133 * st + 44 * st2 + 108 * sm + 12;
@@ -521,8 +542,15 @@
       const band = { x: 0, y: bandY, w, h: bandH, scale: bandScale };
       // 보스 HP — 월드 띠 바로 아래 (세로에서는 투구를 덜고 바 트랙만)
       const bossX0 = (w - UI.bossFrameW * sb) / 2;
-      const bossY0 = bandY + bandH + 4;
-      const boss = this._at(bossX0, bossY0, sb, 640 - UI.bossFrameW / 2, 0);
+      const bossY0 = bandY + bandH - 17;   // 이름·바·배지가 한 줄 아래로 내려와 자동전투 토글(높이 510)과 겹치지 않게
+      // 트랙(붉은 잔량이 차는 부분)의 가운데를 화면 가운데에 맞춘다 — 투구가 왼쪽에 달려 비대칭이므로
+      const trk = this.bossUI ? this.bossUI.track : null;
+      const centerLocal = trk ? trk.x + trk.w / 2 : 640;
+      const spriteL = this.bossUI ? this.bossUI.x : 0;
+      const spriteR = spriteL + UI.bossFrameW;
+      // 트랙 가운데를 화면 가운데에 맞추되, 틀 그림(왼쪽 투구·오른쪽 성벽 끝)이 화면 밖으로 잘리지 않게 죈다
+      const gx0 = G.clamp(w / 2 - centerLocal * sb, 2 - spriteL * sb, w - 2 - spriteR * sb);
+      const boss = { x: gx0, y: bossY0, s: sb };
       // 중앙 안내(스킬명·구역 배너) — 월드 띠 안쪽 아래에 자막처럼 걸어 둔다
       const sp = G.clamp(w / 620, 0.58, 1);
       const promptY = bandY + bandH - 6;
@@ -556,39 +584,48 @@
       return { viewW: w, viewH: h, band, status, area, map, boss, joy, combo, prompt, buff, btn, box: { st, st2, sm, sb, k, ky } };
     }
 
-    /* Step 23 — 보스 체력바 틀 배치
-       가로: 투구 장식까지 온전한 3:1 틀을 화면 위쪽 가운데에 올린다.
-       세로: 폭이 좁아 투구를 그대로 쓰면 조작부를 덮으므로, 같은 그림에서 바 트랙(아래 64%)만
-             잘라 쓴다. 어느 쪽이든 채움·이름·배지는 틀의 같은 비율 자리로 따라간다. */
+    /* Step 26 — 보스 체력바 B안(3층) 배치
+       빈 틀 그림은 왼쪽 뿔기사 투구가 달려 있어 좌우 비대칭이다. 그래서 스프라이트를 화면 가운데가 아니라
+       "바 트랙의 가운데"가 640 에 오도록 앉히고, 트랙 사각형을 px 단위로 같이 내려 준다.
+       가로·세로 모두 같은 트랙을 쓰고(세로는 그룹 배율로 줄어든다) 투구 크롭이 필요 없다. */
+    _bossFrameTex() {
+      const tex = G.Assets.tex.uiBossEmpty;
+      if (!tex || !tex.source) return tex;
+      if (this._bossTexCached) return this._bossTexCached;
+      const src = tex.source;
+      const k = src.width / 2172;                        // 배포용 WebP 는 절반 크기(1086)
+      const r = new PIXI.Rectangle(
+        Math.round(UI.bossSrc.x0 * k), Math.round(UI.bossSrc.y0 * k),
+        Math.round((UI.bossSrc.x1 - UI.bossSrc.x0) * k), Math.round((UI.bossSrc.y1 - UI.bossSrc.y0) * k));
+      this._bossTexCached = new PIXI.Texture({ source: src, frame: r });
+      return this._bossTexCached;
+    }
+
     _layoutBossUI() {
-      const crop = this.mode === 'portrait';
       const W = UI.bossFrameW;
-      const f = crop ? (1 - UI.bossCropY) : 1;
-      const H = W * (724 / 2172) * f;
-      const X = 640 - W / 2;
+      const sw = UI.bossSrc.x1 - UI.bossSrc.x0;          // 2142
+      const sh = UI.bossSrc.y1 - UI.bossSrc.y0;          // 511
+      const s = W / sw;
+      const H = sh * s;
+      const tx = (UI.bossTrack.x0 - UI.bossSrc.x0) * s;
+      const tw = (UI.bossTrack.x1 - UI.bossTrack.x0) * s;
+      const ty = (UI.bossTrack.y0 - UI.bossSrc.y0) * s;
+      const th = (UI.bossTrack.y1 - UI.bossTrack.y0) * s;
+      const X = 640 - (tx + tw / 2);                     // 트랙 가운데 = 화면 가운데
       const Y = 0;
-      const tex = G.Assets.tex.uiBossFrame;
-      if (crop && !this._bossCropTex && tex && tex.source) {
-        const src = tex.source;
-        const h0 = Math.round(src.height * UI.bossCropY);
-        this._bossCropTex = new PIXI.Texture({ source: src, frame: new PIXI.Rectangle(0, h0, src.width, src.height - h0) });
-      }
+      const track = { x: X + tx, y: Y + ty, w: tw, h: th };
+      this.bossUI = {
+        x: X, y: Y, w: W, h: H, track,
+        name: { x: 640, y: track.y - 25 },
+        badge: { x: track.x + track.w - 46, y: track.y - 27 },
+      };
       if (this.bossFrame) {
-        this.bossFrame.texture = (crop && this._bossCropTex) ? this._bossCropTex : tex;
         this.bossFrame.width = W;
         this.bossFrame.height = H;
         this.bossFrame.position.set(X, Y);
       }
-      const hy = (UI.bossHole.y - (crop ? UI.bossCropY : 0)) / f;
-      const hh = UI.bossHole.h / f;
-      this.bossUI = {
-        crop, x: X, y: Y, w: W, h: H,
-        hole: { x: X + UI.bossHole.x * W, y: Y + hy * H, w: UI.bossHole.w * W, h: hh * H },
-        name: { x: X + W / 2, y: Y + (crop ? 0.84 : 0.505) * H },
-        badge: { x: X + 12, y: Y + (crop ? 0.10 : 0.427) * H },
-      };
       if (this.bossName) { this.bossName.x = this.bossUI.name.x; this.bossName.y = this.bossUI.name.y; }
-      if (this.bossHpText) { this.bossHpText.x = this.bossUI.hole.x + this.bossUI.hole.w - 6; }
+      if (this.bossHpText) { this.bossHpText.x = track.x + track.w - 6; }
       if (this.bossPhaseText) {
         this.bossPhaseText.x = this.bossUI.badge.x + 26;
         this.bossPhaseText.y = this.bossUI.badge.y + 11;
@@ -1160,27 +1197,72 @@
         if (this.mapLabel.text !== lbl) this.mapLabel.text = lbl;
       }
 
-      // 보스 HP — Step 23 : 뿔기사 투구 틀 안쪽 트랙에 채운다
+      // 보스 HP — Step 26 : B안 3층 (빈 틀 → 붉은 잔량 필 → 저체력 사선)
       this.bossG.clear();
+      this.bossGhostG.clear();
+      this.bossTicks.clear();
       if (game.boss && game.boss.alive) {
         const p = G.clamp(game.boss.hp / game.boss.hpMax, 0, 1);
-        const B = this.bossUI || { hole: { x: 434, y: 100, w: 411, h: 30 }, name: { x: 640, y: 138 }, badge: { x: 392, y: 72 } };
-        const bx2 = B.hole.x + 2, by2 = B.hole.y + 2, bw2 = B.hole.w - 4, bh2 = B.hole.h - 4;
+        const B = this.bossUI || { track: { x: 330, y: 54, w: 418, h: 23 }, name: { x: 640, y: 29 }, badge: { x: 626, y: 26 } };
+        const T = B.track;
         if (this.bossFrame) this.bossFrame.visible = true;
-        this.bossG.roundRect(bx2, by2, bw2, bh2, 4).fill({ color: 0x2a0a10, alpha: 0.94 });
-        this.bossG.roundRect(bx2, by2, bw2 * this.bossGhost(), bh2, 4).fill({ color: 0xff9aa6, alpha: 0.4 });
-        this.bossG.roundRect(bx2, by2, bw2 * p, bh2, 4).fill({ color: C.red, alpha: 0.96 });
-        this.bossG.roundRect(bx2, by2, bw2 * p, bh2 * 0.45, 3).fill({ color: 0xff9aa6, alpha: 0.45 });
-        this._bossTrack = { x: bx2, y: by2, w: bw2, h: bh2 };
-        this._bossFill = { x: bx2, y: by2, w: bw2 * p, h: bh2 };
+        // ① 안쪽을 살짝 어둡게 — 석조 틀 자체의 어두운 홈을 한 번 더 눌러 붉은 잔량이 뜨게 한다
+        this.bossGhostG.roundRect(T.x, T.y, T.w, T.h, 3).fill({ color: 0x14060a, alpha: 0.55 });
+        // ② 잔상(방금 잃은 체력) — 붉은 필 뒤에 살색으로 남는다
+        this.bossGhostG.roundRect(T.x, T.y, T.w * this.bossGhost(), T.h, 3).fill({ color: 0xffb0b8, alpha: 0.32 });
+        // ③ 붉은 잔량 필 — 원본을 늘리지 않고 마스크로 오른쪽만 HP% 만큼 잘라 낸다
+        const ft = G.Assets.tex.uiBossFill;
+        if (this.bossFill && ft && ft.source) {
+          const fs = ft.source.width / 1774;                    // 배포용 WebP 배율
+          const fx = UI.bossFill.x0 * fs, fy = UI.bossFill.y0 * fs;
+          const fw = (UI.bossFill.x1 - UI.bossFill.x0) * fs, fh = (UI.bossFill.y1 - UI.bossFill.y0) * fs;
+          if (!this.bossFill.__cropped) {
+            this.bossFill.texture = new PIXI.Texture({ source: ft.source, frame: new PIXI.Rectangle(fx, fy, fw, fh) });
+            this.bossFill.__cropped = true;
+          }
+          const kx = T.w / fw;
+          this.bossFill.visible = true;
+          this.bossFill.width = fw * kx;
+          this.bossFill.height = fh * kx;
+          this.bossFill.position.set(T.x, T.y + (T.h - fh * kx) / 2);
+          this.bossMask.position.set(T.x - 1, T.y - 1);
+          this.bossMask.width = T.w * p + 1;
+          this.bossMask.height = T.h + 2;
+        }
+        // ④ 저체력 경고 사선 — HP 35% 아래에서 천천히 깜박. 원운 그대로 쓰되 바 안으로만 보이게 잘라 낸다
+        if (this.bossSlash) {
+          if (p < 0.35) {
+            const st = G.Assets.tex.uiBossSlash;
+            const ss = st && st.source ? st.source.width / 1536 : 1;
+            const bx = 292 * ss, by = 168 * ss, bwid = (1214 - 292) * ss, bhei = (881 - 168) * ss;
+            if (!this.bossSlash.__cropped) {
+              if (st && st.source) this.bossSlash.texture = new PIXI.Texture({ source: st.source, frame: new PIXI.Rectangle(bx, by, bwid, bhei) });
+              this.bossSlash.__cropped = true;
+            }
+            // 사선 각도를 지키려면 높이를 크게 두고 바 높이만큼만 보여야 한다
+            const ksy = T.w / bwid;
+            this.bossSlash.visible = true;
+            this.bossSlash.width = T.w;
+            this.bossSlash.height = bhei * ksy;
+            this.bossSlash.position.set(T.x, T.y + T.h / 2 - (bhei * ksy) / 2);
+            this.bossSlash.alpha = 0.34 + 0.20 * (0.5 + 0.5 * Math.sin((game.time || 0) * 4.2));
+            this.bossSlashMask.position.set(T.x - 1, T.y - 1);
+            this.bossSlashMask.width = T.w + 2;
+            this.bossSlashMask.height = T.h + 2;
+          } else {
+            this.bossSlash.visible = false;
+          }
+        }
+        this._bossTrack = { x: T.x, y: T.y, w: T.w, h: T.h };
+        this._bossFill = { x: T.x, y: T.y, w: T.w * p, h: T.h };
         for (let i = 1; i < 10; i++) {
-          this.bossG.rect(bx2 + (bw2 / 10) * i, by2, 1, bh2).fill({ color: 0x1a0408, alpha: 0.45 });
+          this.bossTicks.rect(T.x + (T.w / 10) * i, T.y, 1, T.h).fill({ color: 0x1a0408, alpha: 0.38 });
         }
         this.bossName.text = game.boss.name;
         this.bossName.alpha = 1;
         this.bossHpText.text = `${G.num(game.boss.hp)} / ${G.num(game.boss.hpMax)}`;
         this.bossHpText.alpha = 1;
-        this.bossHpText.y = by2 + bh2 / 2;
+        this.bossHpText.y = T.y + T.h / 2;
         // 페이즈 배지 — P1/P2/P3 색·단계 점·전환 시 한 번 튀는 피드백 (Step 19)
         const ph = game.boss.phaseKey || 'P1';
         if (this.bossPhaseText.text !== ph) this.bossPhaseText.text = ph;
@@ -1198,12 +1280,14 @@
         const total = (game.boss.phases && game.boss.phases.length) || 2;
         const idx = game.boss.phaseIdx | 0;
         for (let i = 0; i < total; i++) {
-          const px2 = bd.x + 62 + i * 11;
+          const px2 = bd.x - 8 - i * 11;      // 단계 점은 배지 왼쪽으로 (바 오른 끝을 넘지 않게)
           diamond(this.bossG, px2, bd.y + 11, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
         }
         this.bossPips.visible = false;      // 판은 bossG 에 그린다 (한 그룹으로 정렬) 
       } else {
         if (this.bossFrame) this.bossFrame.visible = false;
+        if (this.bossFill) this.bossFill.visible = false;
+        if (this.bossSlash) this.bossSlash.visible = false;
         this._bossFill = null;
         this._bossTrack = null;
         this.bossName.alpha = 0;

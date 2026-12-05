@@ -41,6 +41,13 @@
     uiSkillBadgeReady: 'assets/ui/skill_badge_ready_sparkle.webp',       // 스킬 준비 — 섬광 배지
     uiSkillBadgeCool: 'assets/ui/skill_badge_cooldown_hourglass.webp',   // 스킬 대기 — 모래시계 배지
     uiCueDodge: 'assets/ui/dodge_now_cue.webp',             // 회피 입력 타이밍 — 장화 양옆 황동 괄호
+    /* Step 26 — 보스 체력바 3층 분리(B안): 빈 틀 → 붉은 잔량 필 → 저체력 사선
+       · 세로형 승리 보상창(F안): "보상 받기"/"수령 완료" 그림이 판에 박혀 있다. */
+    uiBossEmpty: 'assets/ui/boss_hp_bar_empty_frame.webp',  // 보스 체력바 빈 틀 (왼쪽 뿔기사 투구·붉은 깃발)
+    uiBossFill: 'assets/ui/boss_hp_bar_fill_red.webp',      // 붉은 잔량 필 (가로 크롭해 HP% 1:1)
+    uiBossSlash: 'assets/ui/boss_hp_bar_warning_slashes.webp', // 저체력 경고 사선 2줄
+    uiRewardWinClaim: 'assets/ui/reward_window_claim.webp',     // 세로 보상창 — "보상 받기"
+    uiRewardWinClaimed: 'assets/ui/reward_window_claimed.webp', // 같은 창 — "수령 완료"
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)

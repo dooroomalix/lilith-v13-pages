@@ -3062,24 +3062,38 @@
       this.rewardSlot = null;
       this.rewardCoin = null;
       this.rewardWindowSprite = null;
+      this.rewardWinTex = null;
       if (this.overlayDark) this.overlayDark.visible = false;
     }
 
-    /* Step 23 — 승리 보상창의 "보상 받기" → "수령 완료" 전환 */
+    /* Step 23 — 승리 보상창의 "보상 받기" → "수령 완료" 전환
+       Step 26 — F안(세로형)은 버튼이 그림에 박혀 있어서 창 그림 자체를 «수령 완료» 판으로 바꿔 끼운다. */
     _claimReward() {
-      if (this.rewardClaimed || !this.claimSprite || this.claimSprite.destroyed) return false;
+      if (this.rewardClaimed) return false;
+      const winSwap = this.rewardWindowSprite && !this.rewardWindowSprite.destroyed && this.rewardWinTex === 'claim';
+      if (!winSwap && (!this.claimSprite || this.claimSprite.destroyed)) return false;
       this.rewardClaimed = true;
-      const tex = G.Assets.tex.uiRewardClaimed;
-      if (tex) this.claimSprite.texture = tex;
-      this.claimSprite.width = this.claimBtnW || 212;
-      this.claimSprite.height = this.claimBtnH || 70.67;
+      if (winSwap) {
+        const tex = G.Assets.tex.uiRewardWinClaimed;
+        if (tex) {
+          this.rewardWindowSprite.texture = tex;
+          this.rewardWindowSprite.width = 540;
+          this.rewardWindowSprite.height = Math.round(540 * 1303 / 1207);
+          this.rewardWinTex = 'claimed';
+        }
+      } else {
+        const tex = G.Assets.tex.uiRewardClaimed;
+        if (tex) this.claimSprite.texture = tex;
+        this.claimSprite.width = this.claimBtnW || 212;
+        this.claimSprite.height = this.claimBtnH || 70.67;
+      }
       if (this.rewardText) this.rewardText.style.fill = 0x9fffc0;
       if (this.stats) this.rewardClaimLog = (this.rewardClaimLog || 0) + 1;
       G.Sfx.ui(true);
-      // 수령 피드백 — 슬롯 위로 금빛 조각이 튄다
-      if (this.fx && this.rewardSlot) {
-        const cx = this.rewardSlot.x + this.rewardSlot.width / 2;
-        const cy = this.rewardSlot.y + this.rewardSlot.height / 2;
+      // 수령 피드백 — 보상 줄 위로 금빛 조각이 튄다
+      if (this.fx) {
+        const cx = this.rewardText ? this.rewardText.x : G.W / 2;
+        const cy = this.rewardText ? this.rewardText.y : 470;
         this.fx.sparkBurst(cx, cy, 0xffd166, 10, 160);
       }
       return true;
@@ -3270,6 +3284,18 @@
       this._buildResult(true);
     }
 
+    /* Step 26 — 결과 판 버튼 하나 (판 경로 + 금테 + 글자). y 를 직접 받아 두 안(F·패배)에서 같이 쓴다. */
+    _mkResultBtn(c, label, x, w, fill, edgeColor, y, h = 54) {
+      const bg = new PIXI.Graphics();
+      platePath(bg, x, y, w, h, 12, fill, 0.95);
+      plateEdge(bg, x, y, w, h, 12, edgeColor, 0.85, 2);
+      c.addChild(bg);
+      const bt = new PIXI.Text({ text: label, style: G.style({ fontSize: 21, fontWeight: '900', fill: 0xf2f8ff }) });
+      bt.anchor.set(0.5); bt.x = x + w / 2; bt.y = y + h / 2;
+      c.addChild(bt);
+      return { x, y, w, h };
+    }
+
     _buildResult(win, reason = '') {
       this._clearOverlay();
       // 결과 판 뒤로 흔들림·펌치가 남아 배경이 흘러 보이지 않게 0 으로 되돌린다 (Step 10-5)
@@ -3278,25 +3304,29 @@
       this.lastResult = win ? 'victory' : 'defeat';
       if (this.lobby) this.lobby.resultEcho = this.lastResult;
       const c = new PIXI.Container();
+      this._resultC = c;
       const bg = new PIXI.Graphics();
       bg.rect(0, 0, G.W, G.H).fill({ color: 0x02060d, alpha: 0.88 });
       c.addChild(bg);
-      /* Step 23 — 승리는 전투 보상창(reward_window) 틀 위에 결과·보상을 함께 올린다.
-         보상 줄 = 아이템 슬롯 + 성문 금화 + "N스테이지 보상 · 이름 ×수" + "보상 받기" 버튼.
-         버튼을 누르면 같은 그림이 "수령 완료"(체크 배지)로 바뀐다. 패배는 종전 어두운 판 그대로. */
+      /* Step 26 — 승리는 F안(세로형 보상창 · 모바일 세로 대응)으로 바꿨다.
+         그림 안에 「승리 보상」 리본·보상 슬롯 3칸·「보상 받기」 버튼이 박혀 있고, 누르면 같은 창이
+         「수령 완료」로 바뀐다. 그림의 슬롯 칸 자리에는 우리 판의 실제 결과(통계·보상)를 올린다.
+         패배는 종전 어두운 판 그대로. */
       const rw = this.stage && this.stage.reward;
-      const RW = 620, RH = 465;
-      const rx = (G.W - RW) / 2;
-      const ry = 105;
-      const winTex = win && G.Assets.tex.uiRewardWindow;
+      const winTex = win && G.Assets.tex.uiRewardWinClaim;
+      const PW = 540, PH = Math.round(PW * 1303 / 1207);
+      const px = (G.W - PW) / 2, py = 26;
+      const RW = 620, RH = 465, rx = (G.W - RW) / 2, ry = 105;
       if (winTex) {
         const sp = new PIXI.Sprite(winTex);
-        sp.width = RW; sp.height = RH;
-        sp.position.set(rx, ry);
+        sp.width = PW; sp.height = PH;
+        sp.position.set(px, py);
         c.addChild(sp);
         this.rewardWindowSprite = sp;
+        this.rewardWinTex = 'claim';
       } else {
         this.rewardWindowSprite = null;
+        this.rewardWinTex = null;
         const g = new PIXI.Graphics();
         platePath(g, G.W / 2 - 290, 128, 580, 470, 18, 0x081422, 0.97);
         plateEdge(g, G.W / 2 - 290, 128, 580, 470, 18, win ? 0xffd166 : 0xff6b7a, 0.8, 2.2);
@@ -3306,124 +3336,155 @@
         gem(g, G.W / 2, 128, 8, win ? 0xffd166 : 0xff6b7a, 0.9);
         c.addChild(g);
       }
-
-      const title = new PIXI.Text({
-        text: win ? 'VICTORY' : 'DEFEAT',
-        style: G.style({ fontSize: winTex ? 32 : 54, fontWeight: '900', fill: win ? 0xffd166 : 0xff8899,
-          letterSpacing: winTex ? 6 : 8, stroke: { color: 0x1a0e04, width: 6 } }),
-      });      title.anchor.set(0.5); title.x = G.W / 2; title.y = winTex ? 208 : 196;
-      c.addChild(title);
+      this.rewardSlot = null;
+      this.rewardCoin = null;
+      this.claimSprite = null;
+      this.rewardClaimBtn = null;
 
       const hName = this.heroChar ? this.heroChar.name : '카엘';
       // 받침에 따라 조사를 고른다 (카엘·보른 → 이 / 리아·아라·세나 → 가)
       const last = hName.charCodeAt(hName.length - 1) - 0xac00;
       const josa = last >= 0 && last <= 11171 && last % 28 > 0 ? '이' : '가';
-      const sub = new PIXI.Text({
-        text: win ? '아르카논을 쓰러뜨렸습니다' : hName + josa + ' 쓰러졌습니다' + (reason ? ' · ' + reason : ''),
-        style: G.style({ fontSize: winTex ? 17 : 19, fill: 0xbcd8f0, fontWeight: '700' }),
-      });
-      sub.anchor.set(0.5); sub.x = G.W / 2; sub.y = winTex ? 244 : 246;
-      c.addChild(sub);
-
-      // 4스테이지 최종 클리어 — 에필로그를 마친 판에만 붙는 인장 (Step 18)
-      if (win && this.stage && this.stage.ending && this.stage.ending.stamp) {
-        const stamp = new PIXI.Text({
-          text: '✦ ' + this.stage.ending.stamp,
-          style: G.style({ fontSize: 15, fontWeight: '900', fill: 0x9fe8ff, letterSpacing: 1 }),
-        });
-        stamp.anchor.set(0.5); stamp.x = G.W / 2; stamp.y = winTex ? 268 : 274;
-        c.addChild(stamp);
-      }
-
-      const lines = [
+      this.resultStatTexts = [];
+      const statLines = [
         ['누적 피해량', G.num(this.stats.damage)],
         ['최대 콤보', `${this.stats.maxCombo} HIT`],
         ['처치 수', `${this.stats.kills}`],
         ['남은 시간', G.fmtTime(this.timeLeft)],
       ];
-      this.resultStatTexts = [];
-      lines.forEach(([k, v], i) => {
-        const sy = (winTex ? 262 : 300) + i * (winTex ? 24 : 34);
-        const kt = new PIXI.Text({ text: k, style: G.style({ fontSize: 18, fill: 0x8fb0cc }) });
-        kt.x = G.W / 2 - 170; kt.y = sy;
-        c.addChild(kt);
-        const vt = new PIXI.Text({ text: v, style: G.style({ fontSize: 20, fill: 0xeaf4ff, fontWeight: '900' }) });
-        vt.anchor.set(1, 0); vt.x = G.W / 2 + 170; vt.y = sy - 2;
-        c.addChild(vt);
-        this.resultStatTexts.push(kt, vt);
-      });
 
-      // 스테이지 보상 — 이긴 판에서만 표시한다 (Step 9-3 · Step 23 보상창)
-      const rowY = winTex ? 390 : 452;
-      if (win && rw) {
-        if (winTex) {
-          // 아이템 슬롯 + 성문 금화 (슬롯 안쪽에 금화를 앉힌다)
-          const SS = 58;
-          const slot = new PIXI.Sprite(G.Assets.tex.uiRewardSlot);
-          slot.width = SS; slot.height = SS;
-          slot.x = rx + 44; slot.y = rowY - SS / 2;
-          c.addChild(slot);
-          const coin = new PIXI.Sprite(G.Assets.tex.uiRewardCoin);
-          coin.anchor.set(0.5);
-          coin.width = 36; coin.height = 36;
-          coin.x = slot.x + SS / 2; coin.y = rowY - 3;
-          c.addChild(coin);
-          this.rewardSlot = slot; this.rewardCoin = coin;
-        }
-        const rt = new PIXI.Text({
-          text: winTex
-            ? `${this.stage.order}스테이지 보상\n${rw.name} ×${rw.count}`
-            : `${this.stage.order}스테이지 보상  ·  ${rw.name} ×${rw.count}`,
-          style: G.style({ fontSize: winTex ? 15.5 : 16, fontWeight: '900', fill: 0xffd166,
-            letterSpacing: 0.4, lineHeight: winTex ? 21 : 20, align: 'left' }),
+      if (winTex) {
+        /* ── F안: 세로 보상창 ──────────────────────────────────────────
+           그림 안의 보상 슬롯 칸(패널 기준 x 14.5~85.5%, y 32.5~60.5%)을 어두운 석판으로 덮고,
+           그 안에 승리 문구·통계 4항목·이번 판 보상을 올린다. */
+        const cx0 = px + PW * 0.145, cw = PW * 0.71;
+        const cy0 = py + PH * 0.325, chh = PH * 0.28;
+        const plate2 = new PIXI.Graphics();
+        platePath(plate2, cx0, cy0, cw, chh, 12, 0x140f0b, 0.95);
+        plateEdge(plate2, cx0, cy0, cw, chh, 12, 0xc9a86a, 0.5, 1.4);
+        c.addChild(plate2);
+
+        const title = new PIXI.Text({
+          text: 'VICTORY',
+          style: G.style({ fontSize: 26, fontWeight: '900', fill: 0xffd166, letterSpacing: 6, stroke: { color: 0x1a0e04, width: 5 } }),
         });
-        rt.anchor.set(winTex ? 0 : 0.5, 0.5);
-        rt.x = winTex ? rx + 112 : G.W / 2;
-        rt.y = rowY;
-        c.addChild(rt);
-        this.rewardText = rt;
+        title.anchor.set(0.5); title.x = G.W / 2; title.y = cy0 + 26;
+        c.addChild(title);
 
-        if (winTex && G.Assets.tex.uiRewardClaim) {
-          const CW = 200, CH = CW / 3;
-          const sp = new PIXI.Sprite(G.Assets.tex.uiRewardClaim);
-          sp.width = CW; sp.height = CH;
-          const cxp = rx + RW - 44 - CW, cyp = rowY - CH / 2;
-          sp.position.set(cxp, cyp);
-          c.addChild(sp);
-          this.claimSprite = sp;
-          this.claimBtnW = CW; this.claimBtnH = CH;
-          this.resultClaimBtn = { x: cxp, y: cyp, w: CW, h: CH };
+        const sub = new PIXI.Text({
+          text: '아르카논을 쓰러뜨렸습니다',
+          style: G.style({ fontSize: 13, fill: 0xbcd8f0, fontWeight: '700' }),
+        });
+        sub.anchor.set(0.5); sub.x = G.W / 2; sub.y = cy0 + 51;
+        c.addChild(sub);
+
+        statLines.forEach(([k, v], i) => {
+          const colX = i % 2 === 0 ? cx0 + 20 : cx0 + cw / 2 + 8;
+          const rowY = cy0 + 72 + Math.floor(i / 2) * 23;
+          const kt = new PIXI.Text({ text: k, style: G.style({ fontSize: 12, fill: 0x9db7cf }) });
+          kt.x = colX; kt.y = rowY;
+          c.addChild(kt);
+          const vt = new PIXI.Text({ text: v, style: G.style({ fontSize: 13.5, fill: 0xeaf4ff, fontWeight: '900' }) });
+          vt.anchor.set(1, 0); vt.x = colX + cw / 2 - 26; vt.y = rowY - 1;
+          c.addChild(vt);
+          this.resultStatTexts.push(kt, vt);
+        });
+
+        if (win && rw) {
+          const rt = new PIXI.Text({
+            text: `${this.stage.order}스테이지 보상 · ${rw.name} ×${rw.count}`,
+            style: G.style({ fontSize: 14, fontWeight: '900', fill: 0xffd166, letterSpacing: 0.2 }),
+          });
+          rt.anchor.set(0.5); rt.x = G.W / 2; rt.y = cy0 + 131;
+          c.addChild(rt);
+          this.rewardText = rt;
+        } else {
+          this.rewardText = null;
         }
+
+        // 4스테이지 최종 클리어 인장 (Step 18)
+        if (win && this.stage && this.stage.ending && this.stage.ending.stamp) {
+          const stamp = new PIXI.Text({
+            text: '✦ ' + this.stage.ending.stamp,
+            style: G.style({ fontSize: 12, fontWeight: '900', fill: 0x9fe8ff, letterSpacing: 0.6 }),
+          });
+          stamp.anchor.set(0.5); stamp.x = G.W / 2; stamp.y = cy0 + 152;
+          c.addChild(stamp);
+        }
+
+        // 그림에 박혀 있는 「보상 받기」 버튼 자리 — 누르면 「수령 완료」 그림으로 바뀐다
+        this.resultClaimBtn = {
+          x: px + PW * 0.135, y: py + PH * 0.655,
+          w: PW * 0.73, h: PH * 0.145,
+        };
+
+        const bRetry = this._mkResultBtn(this._resultC, '다시 도전', G.W / 2 - 207, 200, 0x2a3f1f, 0xffd166, 626);
+        bRetry.fn = () => this.restart();
+        const bLobby = this._mkResultBtn(this._resultC, '로비로', G.W / 2 + 7, 200, 0x1b2334, 0xc9a86a, 626);
+        bLobby.fn = () => this.enterLobbyWithFade();
+        this.overlayButtons = [bRetry, bLobby];
       } else {
-        this.rewardText = null;
+        /* ── 패배(또는 보상창 그림 없음): 종전 어두운 판 ───────────────── */
+        const title = new PIXI.Text({
+          text: win ? 'VICTORY' : 'DEFEAT',
+          style: G.style({ fontSize: 54, fontWeight: '900', fill: win ? 0xffd166 : 0xff8899,
+            letterSpacing: 8, stroke: { color: 0x1a0e04, width: 6 } }),
+        });
+        title.anchor.set(0.5); title.x = G.W / 2; title.y = 196;
+        c.addChild(title);
+
+        const sub = new PIXI.Text({
+          text: win ? '아르카논을 쓰러뜨렸습니다' : hName + josa + ' 쓰러졌습니다' + (reason ? ' · ' + reason : ''),
+          style: G.style({ fontSize: 19, fill: 0xbcd8f0, fontWeight: '700' }),
+        });
+        sub.anchor.set(0.5); sub.x = G.W / 2; sub.y = 246;
+        c.addChild(sub);
+
+        if (win && this.stage && this.stage.ending && this.stage.ending.stamp) {
+          const stamp = new PIXI.Text({
+            text: '✦ ' + this.stage.ending.stamp,
+            style: G.style({ fontSize: 15, fontWeight: '900', fill: 0x9fe8ff, letterSpacing: 1 }),
+          });
+          stamp.anchor.set(0.5); stamp.x = G.W / 2; stamp.y = 274;
+          c.addChild(stamp);
+        }
+
+        statLines.forEach(([k, v], i) => {
+          const sy = 300 + i * 34;
+          const kt = new PIXI.Text({ text: k, style: G.style({ fontSize: 18, fill: 0x8fb0cc }) });
+          kt.x = G.W / 2 - 170; kt.y = sy;
+          c.addChild(kt);
+          const vt = new PIXI.Text({ text: v, style: G.style({ fontSize: 20, fill: 0xeaf4ff, fontWeight: '900' }) });
+          vt.anchor.set(1, 0); vt.x = G.W / 2 + 170; vt.y = sy - 2;
+          c.addChild(vt);
+          this.resultStatTexts.push(kt, vt);
+        });
+
+        if (win && rw) {
+          const rt = new PIXI.Text({
+            text: `${this.stage.order}스테이지 보상  ·  ${rw.name} ×${rw.count}`,
+            style: G.style({ fontSize: 16, fontWeight: '900', fill: 0xffd166, letterSpacing: 0.4, align: 'center' }),
+          });
+          rt.anchor.set(0.5, 0.5); rt.x = G.W / 2; rt.y = 452;
+          c.addChild(rt);
+          this.rewardText = rt;
+        } else {
+          this.rewardText = null;
+        }
+
+        const bRetry = this._mkResultBtn(this._resultC, '다시 도전', G.W / 2 - 286, 268, win ? 0x2a3f1f : 0x14304d, win ? 0xffd166 : 0x7fb8e8, 492);
+        bRetry.fn = () => this.restart();
+        const bLobby = this._mkResultBtn(this._resultC, '로비로', G.W / 2 + 18, 268, 0x1b2334, 0xc9a86a, 492);
+        bLobby.fn = () => this.enterLobbyWithFade();
+        this.overlayButtons = [bRetry, bLobby];
+
+        const foot = new PIXI.Text({
+          text: '대기실로 돌아가 동료를 만나거나, 다시 도전할 수 있습니다',
+          style: G.style({ fontSize: 12, fill: 0x7f9bba }),
+        });
+        foot.anchor.set(0.5); foot.x = G.W / 2; foot.y = 566;
+        c.addChild(foot);
       }
-
-      const btnY = winTex ? 470 : 492;
-      const btnH = winTex ? 54 : 56;
-      const mkW = winTex ? 252 : 268;
-      const mkResultBtn = (label, x, w, fill, edgeColor) => {
-        const bg2 = new PIXI.Graphics();
-        platePath(bg2, x, btnY, w, btnH, 12, fill, 0.95);
-        plateEdge(bg2, x, btnY, w, btnH, 12, edgeColor, 0.85, 2);
-        c.addChild(bg2);
-        const bt = new PIXI.Text({ text: label, style: G.style({ fontSize: 21, fontWeight: '900', fill: 0xf2f8ff }) });
-        bt.anchor.set(0.5); bt.x = x + w / 2; bt.y = btnY + btnH / 2;
-        c.addChild(bt);
-        return { x, y: btnY, w, h: btnH };
-      };
-      const bRetry = mkResultBtn('다시 도전', winTex ? rx + 40 : G.W / 2 - 286, mkW, win ? 0x2a3f1f : 0x14304d, win ? 0xffd166 : 0x7fb8e8);
-      bRetry.fn = () => this.restart();
-      const bLobby = mkResultBtn('로비로', winTex ? rx + RW - 40 - mkW : G.W / 2 + 18, mkW, 0x1b2334, 0xc9a86a);
-      bLobby.fn = () => this.enterLobbyWithFade();
-      this.overlayButtons = [bRetry, bLobby];
-
-      const foot = new PIXI.Text({
-        text: '대기실로 돌아가 동료를 만나거나, 다시 도전할 수 있습니다',
-        style: G.style({ fontSize: 12, fill: 0x7f9bba }),
-      });
-      foot.anchor.set(0.5); foot.x = G.W / 2; foot.y = winTex ? 536 : btnY + 74;
-      foot.visible = !winTex;      // 보상창 틀 아래 돌 조각 위에는 글자가 묻힌다 — 승리 판에서는 생략
-      c.addChild(foot);
 
       this.overlay.addChild(c);
       this.resultActive = true;

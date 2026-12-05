@@ -504,16 +504,16 @@
         const autoTex = h.autoArt ? h.autoArt.texture : null;
         return {
           assets: {
-            hp: !!tex.uiHpFrame, boss: !!tex.uiBossFrame,
+            hp: !!tex.uiHpFrame, boss: !!tex.uiBossEmpty, bossFill: !!tex.uiBossFill, bossSlash: !!tex.uiBossSlash,
             skillReady: !!tex.uiSkillReady, skillCool: !!tex.uiSkillCool,
-            window: !!tex.uiRewardWindow, slot: !!tex.uiRewardSlot, coin: !!tex.uiRewardCoin,
-            claim: !!tex.uiRewardClaim, claimed: !!tex.uiRewardClaimed,
+            window: !!(tex.uiRewardWinClaim || tex.uiRewardWindow), slot: !!tex.uiRewardSlot, coin: !!tex.uiRewardCoin,
+            claim: !!(tex.uiRewardClaim || tex.uiRewardWinClaim), claimed: !!(tex.uiRewardClaimed || tex.uiRewardWinClaimed),
             autoOn: !!tex.uiAutoOn, autoOff: !!tex.uiAutoOff,
           },
           hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
             track: h._hpTrack || null, fill: h._hpFill || null },
-          boss: { crop: !!(h.bossUI && h.bossUI.crop), box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.hole : null,
-            track: h._bossTrack || null, fill: h._bossFill || null },
+          boss: { crop: false, box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.track : null,
+            track: h._bossTrack || null, fill: h._bossFill || null, frame: h.bossUI || null },
           skill: {
             art: box(h.skillArt),
             state: (h.skillArt && h.skillArt.visible)
@@ -581,7 +581,7 @@
           const b = o.getBounds();
           return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) };
         };
-        const win = (game.overlay && game.overlay.children) ? game.overlay.children.find((c) => c.isSprite && c.texture === tex.uiRewardWindow) : null;
+        const win = (game.overlay && game.overlay.children) ? game.overlay.children.find((c) => c.isSprite && (c.texture === tex.uiRewardWinClaim || c.texture === tex.uiRewardWinClaimed || c.texture === tex.uiRewardWindow)) : null;
         return {
           active: !!game.resultActive,
           window: box(game.rewardWindowSprite || win),
@@ -590,7 +590,7 @@
           claim: box(game.claimSprite),
           claimBtn: game.resultClaimBtn ? { ...game.resultClaimBtn } : null,
           claimed: !!game.rewardClaimed,
-          claimTex: !game.claimSprite ? null : (game.claimSprite.texture === tex.uiRewardClaimed ? 'claimed' : 'claim'),
+          claimTex: game.rewardWinTex || (!game.claimSprite ? null : (game.claimSprite.texture === tex.uiRewardClaimed ? 'claimed' : 'claim')),
           rewardText: game.rewardText && !game.rewardText.destroyed ? game.rewardText.text : null,
         };
       },
