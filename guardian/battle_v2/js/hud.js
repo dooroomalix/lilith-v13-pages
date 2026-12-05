@@ -47,6 +47,8 @@
     autoW: 170, autoH: 70,  // 자동전투 토글 — 그림(170×57) + 모드 이름 줄
     /* Step 25 — 물약 물건 그림·배지, 스킬 배지, 정밀 회피 표식 */
     potionArt: 68, potionBadgeW: 42, skillBadge: 32, cueSize: 92,
+    /* Step 27 — 회피 성공 표식(640×320 아트) 화면 폭 */
+    dodgeFxW: 250,
   };
 
   /* 모서리가 잘린 판타지 패널 경로 */
@@ -386,6 +388,8 @@
       this.cue.anchor.set(0.5, 1);
       this.cue.visible = false;
       root.addChild(this.cue);
+      /* Step 27 — 회피 성공 표식(일반·완벽) 풀. 회피가 실제로 타격을 막아낸 순간 발밑에 잠깐 남는다. */
+      this.dodgeFx = [];
       // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
       this.bossPips = new PIXI.Graphics();
       root.addChild(this.bossPips);
@@ -1385,6 +1389,7 @@
       this._drawButtons();
       this._drawJoystick();
       this._drawCue(game);
+      this._drawDodgeFx(dt, game);
 
       // 미니맵 점
       const m = this.minimapDots;
@@ -1475,6 +1480,60 @@
     /* 정밀 회피 타이밍 표식 (Step 25) — 보스 '암흑의 심판' 반격 창(perfectWindow)에만
        카엘 머리 위에 회피 표식을 띄운다. 창이 닫히면 바로 사라진다.
        위치는 카엘 그림의 실제 화면 경계에서 계산한다 — 가로·세로·줌이 달라도 머리 위에 붙는다. */
+    /* Step 27 — 회피 성공 표식. 발밑(월드 좌표)에 그리되 화면 픽셀 크기는 일정하게 유지한다.
+       완벽 회피는 황동 잔상 두 줄·별빛 그림, 일반 회피는 짧은 잔상 한 줄 그림. */
+    showDodgeSuccess(wx, wy, dir, perfect) {
+      const T = (G.Assets && G.Assets.tex) || {};
+      const tex = perfect ? T.uiDodgePerfect : T.uiDodgeNormal;
+      if (!tex) return null;
+      let e = this.dodgeFx.find((s) => !s.visible);
+      if (!e) {
+        if (this.dodgeFx.length >= 3) e = this.dodgeFx[0];
+        else {
+          e = new PIXI.Sprite(tex);
+          this.root.addChild(e);
+          this.dodgeFx.push(e);
+        }
+      }
+      e.texture = tex;
+      e.anchor.set(0, 0.5);
+      e.visible = true;
+      e.life = e.maxLife = perfect ? 0.62 : 0.5;
+      e.wx = wx;
+      e.wy = wy;
+      e.dir = (dir || 1) >= 0 ? 1 : -1;
+      e.perfect = !!perfect;
+      this._dodgeFxLast = e;
+      return e;
+    }
+
+    _drawDodgeFx(dt, game) {
+      if (!this.dodgeFx || !this.dodgeFx.length) return;
+      const world = game && game.scene ? game.scene.world : null;
+      const sc = Math.max(0.0001, this.root.worldTransform.a);
+      for (const e of this.dodgeFx) {
+        if (!e.visible) continue;
+        e.life -= dt;
+        if (e.life <= 0) { e.visible = false; continue; }
+        const age = 1 - e.life / e.maxLife;
+        if (world && e.wx != null) {
+          try {
+            const gp = world.toGlobal(new PIXI.Point(e.wx, e.wy));
+            const lp = this.root.toLocal(gp);
+            e.x = lp.x;
+            e.y = lp.y - 8 / sc;
+          } catch (err) { /* 변환 실패 시 마지막 자리 유지 */ }
+        }
+        /* 좁은 세로 화면에서는 화면 폭의 1/3을 넘지 않게 줄인다 */
+        const vw = (this.app && this.app.screen && this.app.screen.width) || G.W;
+        const base = (Math.min(UI.dodgeFxW, vw * 0.34) / sc) * (e.perfect ? 1.08 : 1);
+        const k = base / 640;
+        e.scale.set(e.dir * k, k);
+        /* 빠르게 나타나 천천히 사라진다 (알파는 항상 0~1) */
+        e.alpha = Math.min(1, age / 0.10) * Math.min(1, Math.max(0, (1 - age) / 0.35));
+      }
+    }
+
     _drawCue(game) {
       const c = this.cue;
       if (!c) return;

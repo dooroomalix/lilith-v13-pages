@@ -48,6 +48,19 @@
     uiBossSlash: 'assets/ui/boss_hp_bar_warning_slashes.webp', // 저체력 경고 사선 2줄
     uiRewardWinClaim: 'assets/ui/reward_window_claim.webp',     // 세로 보상창 — "보상 받기"
     uiRewardWinClaimed: 'assets/ui/reward_window_claimed.webp', // 같은 창 — "수령 완료"
+    /* Step 27 — 보스 예고·착탄 표식·회피 성공 표식 (원본 PNG 무수정, 배포용 WebP 사본)
+       · multi 1/2/3 : 3연속 착탄(삼중 그림자 파동)이 0.45초 간격으로 터지는 자리 — 깃발 숫자가 순서다
+       · slam        : 내려치기 예고(석조 링·황동 화살촉) → 임박(붉은 수정 가시)
+       · charge      : 돌진 예고(가로 띠·황동 화살촉) → 임박(붉은 화살) */
+    uiMultiRing1: 'assets/ui/multi-1-short.webp',
+    uiMultiRing2: 'assets/ui/multi-2-short.webp',
+    uiMultiRing3: 'assets/ui/multi-3-short.webp',
+    uiBossSlamEarly: 'assets/ui/boss-slam-early.webp',
+    uiBossSlamImminent: 'assets/ui/boss-slam-imminent.webp',
+    uiBossChargeEarly: 'assets/ui/boss-charge-early.webp',
+    uiBossChargeImminent: 'assets/ui/boss-charge-imminent.webp',
+    uiDodgePerfect: 'assets/ui/dodge_success_perfect.webp',   // 완벽 회피 — 황동 잔상 두 줄·네 갈래 별빛
+    uiDodgeNormal: 'assets/ui/dodge_success_normal.webp',     // 일반 회피 — 짧은 잔상 한 줄
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)

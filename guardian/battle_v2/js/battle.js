@@ -147,6 +147,10 @@
       this._skillFeelT = -9;
       this.perfectCounter = false;
       this.perfectWindow = false;
+      /* Step 27 — 회피 성공 표식: 표식 스로틀·완벽 판정 잔여시간·검증 로그 */
+      this.dodgeFxCd = 0;
+      this.dodgePerfectT = 0;
+      this.dodgeLog = [];
       this.keys = {};
       this.waveIndex = -1;
       this.waveQueue = [];
@@ -354,6 +358,9 @@
       this.kaelSkillActive = 0;
       this.perfectWindow = false;
       this.perfectCounter = false;
+      this.dodgeFxCd = 0;
+      this.dodgePerfectT = 0;
+      this.dodgeLog.length = 0;
       this._perfectHintShown = false;
       this.hitStop = 0;
       this.queuedAttack = this.queuedSkill1 = this.queuedSkill2 = this.queuedDodge = this.queuedPotion = this.queuedJump = this.queuedCoop = false;
@@ -1060,7 +1067,26 @@
         this.flashG.alpha = 1;
         G.Sfx.hit(true);
         if (kael.hp <= 0) this._defeat();
+      } else if (kael.state === 'dodge' && kael.invuln > 0) {
+        /* Step 27 — 회피 무적으로 막아낸 타격: 일반/완벽 회피 표식을 남긴다.
+           누른 직후(0.18초 안)에 맞은 경우와 '암흑의 심판' 반격 창을 쓴 경우가 완벽 회피다. */
+        const perfect = (this.dodgePerfectT > 0) || ((kael.stateT || 0) <= 0.18);
+        this._dodgeSuccess(fromX, perfect);
       }
+    }
+
+    /* Step 27 — 회피 성공 표식 (HUD). 연속 타격(3연속 착탄)에서 겹치지 않게 0.32초 간격. */
+    _dodgeSuccess(fromX, perfect) {
+      const k = this.kael;
+      if (!k) return;
+      if (this.dodgeLog.length < 40) {
+        this.dodgeLog.push({ t: +this.time.toFixed(2), perfect: !!perfect,
+          stateT: +(k.stateT || 0).toFixed(3), fromX: Math.round(fromX || 0) });
+      }
+      if (this.dodgeFxCd > 0) return;
+      this.dodgeFxCd = 0.32;
+      const dir = k.dodgeDir || k.facing || 1;
+      if (this.hud && this.hud.showDodgeSuccess) this.hud.showDodgeSuccess(k.x, k.y, dir, !!perfect);
     }
 
     /* ---------------- 웨이브/보스 ---------------- */
@@ -2136,6 +2162,8 @@
       let dt = realDt;
       if (this.hitStop > 0) { this.hitStop = Math.max(0, this.hitStop - realDt); dt = 0; }
       if (this.slowT > 0) { this.slowT -= realDt; dt *= 0.35; }
+      if (this.dodgeFxCd > 0) this.dodgeFxCd = Math.max(0, this.dodgeFxCd - realDt);
+      if (this.dodgePerfectT > 0) this.dodgePerfectT = Math.max(0, this.dodgePerfectT - realDt);
 
       this._processTimers(dt);
       this.scene.update(dt);
@@ -2663,6 +2691,7 @@
       if (this.perfectWindow && this.boss && this.boss.state === 'windup' && this.boss.kind === 'perfect') {
         this.perfectWindow = false;
         this.perfectCounter = true;
+        this.dodgePerfectT = 0.9;      // Step 27 — 이 회피의 성공 표식은 '완벽 회피'로 남긴다
         this.slowT = Math.max(this.slowT || 0, 0.35);
         this.flashImpact(0.28, 0xffe7aa);
         this.fx.perfectSeal();

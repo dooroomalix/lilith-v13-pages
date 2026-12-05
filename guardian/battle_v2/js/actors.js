@@ -1193,9 +1193,87 @@
       this.tele.y = 0;
       this.tele.alpha = 0;
       this.game.bossTeleLayer.addChild(this.tele);
+      /* Step 27 — 예고 표식 원화(3연속 착탄 3종 · 내려치기/돌진 4종)를 그래픽 위에 얹는다.
+         아트는 판정 타원과 같은 크기로 그려 위험 범위를 그대로 보여 준다. */
+      this.teleArt = [];
+      this.teleArtOn = false;
     }
 
     get headY() { return this.y - this.baseH; }
+
+    /* Step 27 — 예고 아트 스프라이트(지연 생성). 부모 그래픽(tele) 위에 그려지므로
+       바닥 위험 범위는 그래픽이, 테두리·눈금 그림은 스프라이트가 맡는다. */
+    _teleArtAt(i) {
+      let s = this.teleArt[i];
+      if (!s) {
+        s = new PIXI.Sprite(PIXI.Texture.EMPTY);
+        s.anchor.set(0.5);
+        s.visible = false;
+        this.tele.addChild(s);
+        this.teleArt[i] = s;
+      }
+      return s;
+    }
+
+    _teleArtClear() {
+      for (const s of this.teleArt) if (s.visible) s.visible = false;
+    }
+
+    /* 예고 단계별 아트 — 진행률 p가 0.62를 넘으면 '임박' 그림으로 바뀐다.
+       multi: 1·2·3 깃발이 터지는 순서를 그대로 알려 준다. */
+    _drawTeleArt(targets) {
+      const T = (G.Assets && G.Assets.tex) || {};
+      const kind = this.kind;
+      const ok = (kind === 'multi' && T.uiMultiRing1 && T.uiMultiRing2 && T.uiMultiRing3)
+        || (kind === 'slam' && T.uiBossSlamEarly && T.uiBossSlamImminent)
+        || (kind === 'line' && T.uiBossChargeEarly && T.uiBossChargeImminent);
+      this.teleArtOn = !!ok;
+      if (!ok) { this._teleArtClear(); return; }
+      const tele = this.cfg ? this.cfg.tele : 1;
+      if (kind === 'multi') {
+        const list = targets || [];
+        list.forEach((q, i) => {
+          if (!q) return;
+          const s = this._teleArtAt(i);
+          const tex = [T.uiMultiRing1, T.uiMultiRing2, T.uiMultiRing3][Math.min(2, i)];
+          if (s.texture !== tex) s.texture = tex;
+          const p = G.clamp((this.stateT - (q.at || 0)) / Math.max(0.12, q.dur || 0.3), 0, 1);
+          s.anchor.set(0.5);
+          s.visible = true;
+          s.x = q.x; s.y = q.y;
+          s.width = q.r * 2; s.height = q.r * 0.8;
+          s.alpha = 0.34 + 0.66 * p;
+        });
+        for (let i = list.length; i < this.teleArt.length; i++) this.teleArt[i].visible = false;
+      } else if (kind === 'slam') {
+        const s = this._teleArtAt(0);
+        const q = (targets && targets[0]) || null;
+        if (!q) { s.visible = false; return; }
+        const p = G.clamp(this.stateT / tele, 0, 1);
+        const tex = p >= 0.62 ? T.uiBossSlamImminent : T.uiBossSlamEarly;
+        if (s.texture !== tex) s.texture = tex;
+        s.anchor.set(0.5);
+        s.visible = true;
+        s.x = q.x; s.y = q.y;
+        s.width = q.r * 2; s.height = q.r * 0.8;
+        s.alpha = 0.42 + 0.58 * p;
+        for (let i = 1; i < this.teleArt.length; i++) this.teleArt[i].visible = false;
+      } else {
+        const s = this._teleArtAt(0);
+        const a = (this.teleTarget && this.teleTarget.angle) || 0;
+        const p = G.clamp(this.stateT / tele, 0, 1);
+        const tex = p >= 0.62 ? T.uiBossChargeImminent : T.uiBossChargeEarly;
+        if (s.texture !== tex) s.texture = tex;
+        s.anchor.set(0, 0.5);
+        s.visible = true;
+        s.x = this.x; s.y = this.y;
+        s.rotation = a;
+        s.width = 940; s.height = 124;          // 판정 띠와 같은 두께(±62)
+        s.alpha = 0.45 + 0.55 * p;
+        for (let i = 1; i < this.teleArt.length; i++) this.teleArt[i].visible = false;
+      }
+    }
+
 
     _setAttackTex(on) {
       const atk = G.Assets.anim.boss_atk;
@@ -1285,6 +1363,11 @@
       const deep = ((this.cfg.color & 0xff) > ((this.cfg.color >> 16) & 0xff)) ? 0x062734 : 0x3d0006;
       const targets = this.teleTargets || [this.teleTarget];
       const staggered = (this.kind === 'multi' || this.kind === 'rift' || this.kind === 'seal');
+      /* Step 27 — 아트 표식이 덮는 패턴은 그래픽 테두리를 비우고 바닥 위험 범위(채움)와 진행 링만 남긴다 */
+      const _T = (G.Assets && G.Assets.tex) || {};
+      const artOn = (this.kind === 'multi' && !!_T.uiMultiRing1)
+        || (this.kind === 'slam' && !!_T.uiBossSlamEarly)
+        || (this.kind === 'line' && !!_T.uiBossChargeEarly);
       for (const q of targets) {
         if (!q) continue;
         const p = staggered && q.at !== undefined
@@ -1328,8 +1411,10 @@
           g.poly([x + nx * 0.5, y + ny * 0.5, x + dx * L * p + nx * 0.5, y + dy * L * p + ny * 0.5,
             x + dx * L * p - nx * 0.5, y + dy * L * p - ny * 0.5, x - nx * 0.5, y - ny * 0.5])
             .fill({ color: 0xffffff, alpha: 0.06 + 0.16 * p });
-          g.moveTo(x + nx, y + ny).lineTo(x + dx * L + nx, y + dy * L + ny).stroke({ color: base, width: 3, alpha: 0.9 });
-          g.moveTo(x - nx, y - ny).lineTo(x + dx * L - nx, y + dy * L - ny).stroke({ color: base, width: 3, alpha: 0.9 });
+          if (!artOn) {
+            g.moveTo(x + nx, y + ny).lineTo(x + dx * L + nx, y + dy * L + ny).stroke({ color: base, width: 3, alpha: 0.9 });
+            g.moveTo(x - nx, y - ny).lineTo(x + dx * L - nx, y + dy * L - ny).stroke({ color: base, width: 3, alpha: 0.9 });
+          }
           const ex = x + dx * L * p, ey = y + dy * L * p;
           g.poly([ex + dx * 46, ey + dy * 46, ex + nx * 1.15, ey + ny * 1.15, ex - nx * 1.15, ey - ny * 1.15])
             .fill({ color: 0xffffff, alpha: 0.2 + 0.45 * p });
@@ -1340,17 +1425,24 @@
           g.ellipse(q.x, q.y, r, ry).fill({ color: base, alpha: (strong ? 0.34 : 0.18) + (strong ? 0.40 : 0.30) * p });
           g.ellipse(q.x, q.y, r * (0.12 + 0.88 * p), ry * (0.12 + 0.88 * p))
             .fill({ color: 0xffffff, alpha: 0.07 + 0.15 * p });
-          g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: 13, alpha: 0.22 });
-          g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: strong ? 8 : 5.5, alpha: 0.95 });
-          if (strong) {
-            // 심연 패턴은 속이 빛나는 테두리 한 겹을 더 그려 어두운 바닥에서도 또렷하게 보인다
-            g.ellipse(q.x, q.y, r * 0.92, ry * 0.92).stroke({ color: 0xbff6ff, width: 2, alpha: 0.30 + 0.45 * p });
+          if (!artOn) {
+            g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: 13, alpha: 0.22 });
+            g.ellipse(q.x, q.y, r, ry).stroke({ color: base, width: strong ? 8 : 5.5, alpha: 0.95 });
+            if (strong) {
+              // 심연 패턴은 속이 빛나는 테두리 한 겹을 더 그려 어두운 바닥에서도 또렷하게 보인다
+              g.ellipse(q.x, q.y, r * 0.92, ry * 0.92).stroke({ color: 0xbff6ff, width: 2, alpha: 0.30 + 0.45 * p });
+            }
+            g.moveTo(q.x - r * 0.16, q.y).lineTo(q.x + r * 0.16, q.y).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
+            g.moveTo(q.x, q.y - ry * 0.46).lineTo(q.x, q.y + ry * 0.46).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
+          }
+          if (artOn) {
+            /* 아트 테두리 위에 위험 경계 한 줄 — 아트가 석조여도 위험 범위가 한눈에 읽히게 */
+            g.ellipse(q.x, q.y, r, ry).stroke({ color: 0xff4d5f, width: 2.5, alpha: 0.55 });
           }
           g.ellipse(q.x, q.y, r * p, ry * p).stroke({ color: 0xffe8e8, width: 5, alpha: 0.45 + 0.45 * p });
-          g.moveTo(q.x - r * 0.16, q.y).lineTo(q.x + r * 0.16, q.y).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
-          g.moveTo(q.x, q.y - ry * 0.46).lineTo(q.x, q.y + ry * 0.46).stroke({ color: 0xffffff, width: 2, alpha: 0.35 });
         }
       }
+      this._drawTeleArt(targets);
       g.alpha = 1;
     }
 

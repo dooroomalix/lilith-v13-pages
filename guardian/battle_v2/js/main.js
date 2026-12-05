@@ -272,6 +272,32 @@
       forceBoss: () => game.enterBossPhase(),
       /* Step 25 — 검증용: 정밀 회피 반격 창을 직접 열고 닫는다 (표식 표시 확인) */
       forcePerfectWindow: (v) => { game.perfectWindow = !!v; return game.perfectWindow; },
+      dodgeLog: () => game.dodgeLog.slice(),
+      /* Step 27 — 검증용: 보스 패턴을 지정해 예고를 세우고 진행률(frac)을 바로 맞춘다 */
+      forceBossPattern: (kind, frac) => {
+        const b = game.boss;
+        if (!b || !b.alive) return null;
+        b.startAttack(kind);
+        if (frac != null && b.cfg) b.stateT = +(b.cfg.tele * frac).toFixed(3);
+        try { b.update(0.0001, game.time, game.kael); } catch (e) { /* 다음 프레임에 다시 그린다 */ }
+        return { kind: b.kind, state: b.state, tele: b.cfg ? +b.cfg.tele.toFixed(2) : null, t: +b.stateT.toFixed(2) };
+      },
+      /* Step 27 — 검증용: 회피 무적 상태로 타격을 받아 본다(피해 0 + 표식 확인) */
+      dodgeProbe: (perfect) => {
+        const k = game.kael;
+        if (!k) return null;
+        const hp0 = k.hp;
+        const x0 = k.x, y0 = k.y;
+        k.state = 'dodge';
+        k.stateT = 0.30;                 // 누른 지 한참 지난 회피 = 일반 회피 기준
+        k.invuln = 0.40;
+        k.dodgeCD = 1.85;
+        k.dodgeDir = k.facing || 1;
+        game.dodgePerfectT = perfect ? 0.9 : 0;   // 완벽 회피는 반격 창을 쓴 경우와 같은 표시
+        game.damageHero(30, k.x + 40);
+        return { hpBefore: Math.round(hp0), hpAfter: Math.round(k.hp), x: Math.round(x0), y: Math.round(y0),
+          log: game.dodgeLog.slice(-1) };
+      },
       // ---- Step 9-2 : 보스 2페이즈 ----
       setBossHp: (ratio) => {
         if (!game.boss) return null;
@@ -570,6 +596,32 @@
               moveLN: !!tex.uiMoveLeftNormal, moveLP: !!tex.uiMoveLeftPressed,
               moveRN: !!tex.uiMoveRightNormal, moveRP: !!tex.uiMoveRightPressed,
             },
+          },
+          /* Step 27 — 예고 아트·회피 성공 표식 (자산 로드 + 지금 화면 상태) */
+          teleArt: {
+            assets: {
+              multi1: !!tex.uiMultiRing1, multi2: !!tex.uiMultiRing2, multi3: !!tex.uiMultiRing3,
+              slamEarly: !!tex.uiBossSlamEarly, slamImminent: !!tex.uiBossSlamImminent,
+              chargeEarly: !!tex.uiBossChargeEarly, chargeImminent: !!tex.uiBossChargeImminent,
+            },
+            kind: game.boss ? game.boss.kind : null,
+            on: !!(game.boss && game.boss.teleArtOn),
+            sprites: game.boss && game.boss.teleArt ? game.boss.teleArt.map((sp) => {
+              const keys = ['uiMultiRing1', 'uiMultiRing2', 'uiMultiRing3', 'uiBossSlamEarly', 'uiBossSlamImminent', 'uiBossChargeEarly', 'uiBossChargeImminent'];
+              const k = keys.find((kk) => tex[kk] && sp.texture === tex[kk]) || null;
+              return { vis: !!sp.visible, tex: k, w: Math.round(sp.width), h: Math.round(sp.height),
+                x: Math.round(sp.x), y: Math.round(sp.y), rot: +(sp.rotation || 0).toFixed(3), alpha: +(sp.alpha || 0).toFixed(2) };
+            }) : [],
+          },
+          dodgeFx: {
+            assets: { perfect: !!tex.uiDodgePerfect, normal: !!tex.uiDodgeNormal },
+            markers: (h.dodgeFx || []).filter((sp) => sp.visible).map((sp) => {
+              const b = sp.getBounds();
+              return { perfect: !!sp.perfect, dir: sp.dir, alpha: +sp.alpha.toFixed(2), life: +sp.life.toFixed(2),
+                tex: sp.texture === tex.uiDodgePerfect ? 'perfect' : (sp.texture === tex.uiDodgeNormal ? 'normal' : null),
+                box: { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) } };
+            }),
+            log: game.dodgeLog.slice(-6),
           },
         };
       },
