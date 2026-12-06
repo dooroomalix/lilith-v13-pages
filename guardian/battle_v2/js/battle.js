@@ -3420,15 +3420,49 @@
         });
 
         if (win && rw) {
+          /* Step 28 — 수량(×N)은 석조·황동 수량판 위에 올린다(작은 화면에서도 숫자가 테두리와 떨어져 읽히게).
+             문구는 "N스테이지 보상 · 이름", 판은 그 오른쪽에 붙이고 둘을 함께 가운데 정렬한다. */
+          const plateTex = G.Assets.tex.uiRewardCount;
+          const plateH = 19;
+          const plateW = plateTex && plateTex.height
+            ? Math.round(plateH * (plateTex.width / plateTex.height)) : 0;
+          const gap = 9;
+          const label = `${this.stage.order}스테이지 보상 · ${rw.name}`;
           const rt = new PIXI.Text({
-            text: `${this.stage.order}스테이지 보상 · ${rw.name} ×${rw.count}`,
+            text: label,
             style: G.style({ fontSize: 14, fontWeight: '900', fill: 0xffd166, letterSpacing: 0.2 }),
           });
-          rt.anchor.set(0.5); rt.x = G.W / 2; rt.y = cy0 + 131;
+          rt.anchor.set(0, 0.5);
+          const nt = new PIXI.Text({
+            text: `×${rw.count}`,
+            style: G.style({ fontSize: 13.5, fontWeight: '900', fill: 0xfff3c8, letterSpacing: 0.4,
+              stroke: { color: 0x241708, width: 3 } }),
+          });
+          nt.anchor.set(0.5, 0.5);
+          const halfW = (rt.width + gap + plateW) / 2;
+          const rowY = cy0 + 131;
+          rt.x = G.W / 2 - halfW; rt.y = rowY;
           c.addChild(rt);
+          this.rewardCountSprite = null;
+          if (plateTex && plateW) {
+            const sp = new PIXI.Sprite(plateTex);
+            sp.anchor.set(0, 0.5);
+            sp.width = plateW; sp.height = plateH;
+            sp.x = rt.x + rt.width + gap; sp.y = rowY;
+            c.addChild(sp);
+            this.rewardCountSprite = sp;
+            nt.x = sp.x + plateW / 2;
+          } else {
+            nt.x = rt.x + rt.width + gap + nt.width / 2;
+          }
+          nt.y = rowY + 0.5;
+          c.addChild(nt);
+          this.rewardCountText = nt;
           this.rewardText = rt;
         } else {
           this.rewardText = null;
+          this.rewardCountSprite = null;
+          this.rewardCountText = null;
         }
 
         // 4스테이지 최종 클리어 인장 (Step 18)

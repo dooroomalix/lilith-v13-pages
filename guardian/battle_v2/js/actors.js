@@ -1474,7 +1474,27 @@
       const angle = Math.atan2(h.y - this.y, h.x - this.x);
       this.teleTarget = { x: h.x, y: h.y, r: cfg.radius, angle };
       if (kind === 'multi') {
-        this.teleTargets = [0, 1, 2].map((i) => ({ x: G.clamp(h.x + (i - 1) * 215, 150, 1090), y: G.clamp(h.y + (i - 1) * 52, 520, 660), r: Math.round(140 * (PH ? PH.radius : 1)), at: i * 0.45, dur: 0.6 }));
+        /* Step 28 — 장판 3곳은 히어로 좌우 ±215px 이다. 세로 추적 카메라(창 폭 ≈ 1000px)에서는 대체로 다 보이지만,
+           히어로가 빠르게 이동한 직후처럼 카메라가 아직 따라오지 않았을 때 양 끝 장판이 화면 밖으로 나가
+           경고를 볼 수 없었다. 지금 보이는 월드 창(카메라가 꺼져 있으면 화면 전체) 안에 들어오게 x 를 죈다.
+           판정도 아트도 같은 q.x 를 쓰므로 자리를 옮겨도 둘은 계속 일치한다. */
+        const rr = 140 * (PH ? PH.radius : 1);
+        const cam = this.game.cam;
+        const visL = (cam && cam.active) ? cam.x : 0;
+        const visR = (cam && cam.active) ? (cam.x + cam.visW) : G.W;
+        const hx = G.clamp(h.x, 150, 1090);              // 가운데 장판은 언제나 히어로 자리
+        let lo = Math.max(150, visL + rr + 6);
+        let hi = Math.min(1090, visR - rr - 6);
+        const pull = (v) => {
+          if (lo > hi) return v;                          // 창이 장판보다 종은 극단값 — 그대로 둔다
+          if (v < lo) return lo;
+          if (v > hi) return hi;
+          return v;
+        };
+        this.teleTargets = [0, 1, 2].map((i) => ({
+          x: i === 1 ? hx : pull(hx + (i - 1) * 215),
+          y: G.clamp(h.y + (i - 1) * 52, 520, 660), r: Math.round(rr), at: i * 0.45, dur: 0.6,
+        }));
       } else if (kind === 'rift') {
         /* 심연 균열 — 내 발밑을 가로지르는 균열 세 곳이 왼쪽부터 0.4초 간격으로 갈라진다.
            가운데가 가장 내 자리이고, 양쪽은 230px 떨어져 있다. 한 번 더 깊이 빠지면(W/S) 전부 벗어난다. */

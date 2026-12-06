@@ -539,7 +539,10 @@
           hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
             track: h._hpTrack || null, fill: h._hpFill || null },
           boss: { crop: false, box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.track : null,
-            track: h._bossTrack || null, fill: h._bossFill || null, frame: h.bossUI || null },
+            track: h._bossTrack || null, fill: h._bossFill || null, frame: h.bossUI || null,
+            portrait: !!h.bossPortrait, aspect: +(h.bossAspect || 0).toFixed(4),
+            nameBox: box(h.bossName), badgeBox: box(h.bossPhaseText), hpBox: box(h.bossHpText),
+            slash: h.bossSlash ? { alpha: +h.bossSlash.alpha.toFixed(3), visible: !!h.bossSlash.visible } : null },
           skill: {
             art: box(h.skillArt),
             state: (h.skillArt && h.skillArt.visible)
@@ -581,8 +584,18 @@
               : (h.artBtns.attack.sprite.texture === tex.uiAttackNormal ? 'normal' : null) : null,
             jump: h.artBtns && h.artBtns.jump ? h.artBtns.jump.sprite.texture === tex.uiJumpPressed ? 'pressed'
               : (h.artBtns.jump.sprite.texture === tex.uiJumpNormal ? 'normal' : null) : null,
-            dodge: h.artBtns && h.artBtns.dodge ? h.artBtns.dodge.sprite.texture === tex.uiDodgeCool ? 'cooldown'
-              : (h.artBtns.dodge.sprite.texture === tex.uiDodgeReady ? 'ready' : null) : null,
+            dodge: h.artBtns && h.artBtns.dodge ? ((((game.kael && game.kael.dodgeCD) || 0) > 0) ? 'cooldown'
+              : (h.artBtns.dodge.sprite.texture === tex.uiDodgeReady ? 'ready' : null)) : null,
+            /* Step 28 — 회피 대기: 준비 그림 + 어두운 틴트 + 모래시계 표식 (그림 교체 없음) */
+            dodgeArt: h.artBtns && h.artBtns.dodge ? {
+              tex: h.artBtns.dodge.sprite.texture === tex.uiDodgeReady ? 'ready'
+                : (h.artBtns.dodge.sprite.texture === tex.uiDodgeCool ? 'cool' : null),
+              tint: '#' + ((h.artBtns.dodge.sprite.tint || 0xffffff) >>> 0).toString(16).padStart(6, '0'),
+              box: box(h.artBtns.dodge.sprite),
+              mark: box(h.dodgeMark),
+              markOn: !!(h.dodgeMark && h.dodgeMark.visible),
+              markTex: !!(h.dodgeMark && h.dodgeMark.texture),
+            } : null,
             moveLeft: h.artBtns && h.artBtns.moveLeft ? h.artBtns.moveLeft.sprite.texture === tex.uiMoveLeftPressed ? 'pressed'
               : (h.artBtns.moveLeft.sprite.texture === tex.uiMoveLeftNormal ? 'normal' : null) : null,
             moveRight: h.artBtns && h.artBtns.moveRight ? h.artBtns.moveRight.sprite.texture === tex.uiMoveRightPressed ? 'pressed'
@@ -644,10 +657,18 @@
           claimed: !!game.rewardClaimed,
           claimTex: game.rewardWinTex || (!game.claimSprite ? null : (game.claimSprite.texture === tex.uiRewardClaimed ? 'claimed' : 'claim')),
           rewardText: game.rewardText && !game.rewardText.destroyed ? game.rewardText.text : null,
+          rewardCount: box(game.rewardCountSprite),
+          rewardCountText: game.rewardCountText && !game.rewardCountText.destroyed
+            ? { t: game.rewardCountText.text, box: box(game.rewardCountText) } : null,
         };
       },
       claimReward: () => game._claimReward(),
-      rewardText: () => (game.rewardText && !game.rewardText.destroyed ? game.rewardText.text : null),
+      /* Step 28 — 화면에는 문구와 수량판이 나뉘어 있지만, 검증·요약용으로는 한 줄로 합쳐 돌려준다 */
+      rewardText: () => {
+        const a = (game.rewardText && !game.rewardText.destroyed) ? game.rewardText.text : '';
+        const b = (game.rewardCountText && !game.rewardCountText.destroyed) ? game.rewardCountText.text : '';
+        return a ? (b ? a + ' ' + b : a) : null;
+      },
       stageFlow: () => ({ stage: game.stage ? game.stage.key : null, order: game.stage ? game.stage.order : null,
         phase: game.phase, waveIndex: game.waveIndex, waveCount: game.waves.length,
         zoneIndex: game.zoneIndex, zoneCount: game.zones.length, zoneInfo: game.zoneInfo ? game.zoneInfo() : null,

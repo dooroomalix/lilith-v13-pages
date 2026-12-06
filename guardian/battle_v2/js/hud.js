@@ -41,6 +41,10 @@
     bossFill: { x0: 24, y0: 409, x1: 1749, y1: 477 },
     hpFrameW: 400,          // 플레이어 체력바 틀 (3:1 고정비)
     bossFrameW: 520,        // 보스 체력바 틀 (빈 틀 그림 영역 기준)
+    /* Step 28 — 세로 화면 보스 바: 뿔기사 투구·붉은 깃발 장식을 덜고 바 트랙만 쓴다.
+       세로에서는 월드 띠 아래 여백이 43px 뿐이라, 장식까지 있는 511px 높이 틀은 띠 아래끝(지면)에 걸친다.
+       원본 2172×724 기준 크롭: 왼쪽 기둥 끝(320)부터 오른쪽 성벽 끝(2166), 위 테두리(300)~아래 테두리(470). */
+    bossPortrait: { x0: 320, y0: 300, x1: 2166, y1: 470 },
     skillArt: 88,           // 스킬 버튼 그림 지름 (버튼 반지름 41 × 2 + 테두리 여유)
     /* Step 24 — 전투·이동 버튼 그림 지름 (버튼 지름의 약 2.1배 — 금테가 링 밖으로 살짝 나온다) */
     attackArt: 126, jumpArt: 70, dodgeArt: 80, moveArt: 86,
@@ -366,6 +370,14 @@
       mkArt('dodge', G.Assets.tex.uiDodgeReady, UI.dodgeArt);
       mkArt('moveLeft', G.Assets.tex.uiMoveLeftNormal, UI.moveArt);
       mkArt('moveRight', G.Assets.tex.uiMoveRightNormal, UI.moveArt);
+      /* Step 28 — 회피 재사용 대기 표식: 준비 그림(장화)을 어둡게 깔고 그 위에 모래시계만 올린다.
+         기존 dodge_btn_cooldown 그림과 겹쳐 그리면 모래시계가 두 개로 보여, 대기 상태는 이 한 가지로 통일했다. */
+      this.dodgeMark = new PIXI.Sprite(G.Assets.tex.uiDodgeCoolMark);
+      this.dodgeMark.anchor.set(0.5);
+      this.dodgeMark.visible = false;
+      this.gBtn.dodge.addChild(this.dodgeMark);
+      const _dm = G.Assets.tex.uiDodgeCoolMark;
+      this._dodgeMarkAspect = (_dm && _dm.width && _dm.height) ? (_dm.width / _dm.height) : 0.74;
       /* Step 25 — 물약 버튼 그림(가득/소진)과 수량 배지 판
          고리(btnFx)는 그대로 두고 그 안쪽에 물건 그림을 넣는다. 수치는 배지 판 가운데. */
       this.potionArt = new PIXI.Sprite(G.Assets.tex.uiPotionFull);
@@ -523,14 +535,15 @@
       const bandScale = w / G.W;
       const bandH = G.H * bandScale;
       let sb = G.clamp((w - 24) / UI.bossFrameW, 0.4, 1.1);      // 보스 HP (빈 틀 그림 영역)
-      const bossViewH = UI.bossFrameW * ((UI.bossSrc.y1 - UI.bossSrc.y0) / (UI.bossSrc.x1 - UI.bossSrc.x0)) * sb;
+      const bossViewH = UI.bossFrameW * (this.bossAspect || 0.2386) * sb;
       const deckMin = 300 * ky;
-      // 화면이 짧으면 상단 정보 블록을 통째로 줄여 월드 띠·조작부 자리를 지킨다
-      const need = () => 133 * st + 44 * st2 + 108 * sm + 12;
-      const avail = h - (bandH + bossViewH + 8 + deckMin + padY);
-      if (avail > 60 && need() > avail) {
-        const f = avail / need();
-        st *= f; st2 *= f; sm *= f;
+      /* Step 28 — 보스 줄을 띠 아래끝 아래로 완전히 내렸으므로, 상단 블록 + 월드 띠 + 보스 줄이
+         자동전투 토글 그림 위 끝(deckTop)을 넘지 않게 맞춘다. 자리가 모자라면 상단 블록을 조금씩 줄인다. */
+      const deckTop = h - 334 * ky;
+      const bandYof = () => Math.round(padY + 133 * st + 6 + 44 * st2 + 10 + 118 * sm + 6);
+      for (let guard = 0; guard < 24; guard++) {
+        if (bandYof() + bandH + 6 + bossViewH <= deckTop) break;
+        st *= 0.97; st2 *= 0.97; sm *= 0.97;
       }
       // 상단: 상태 판 → 지역·타이머 → 미니맵
       const statusTop = padY;
@@ -544,9 +557,10 @@
       // 월드 띠
       const bandY = Math.round(mapY0 + 118 * sm + 6);
       const band = { x: 0, y: bandY, w, h: bandH, scale: bandScale };
-      // 보스 HP — 월드 띠 바로 아래 (세로에서는 투구를 덜고 바 트랙만)
+      // 보스 HP — 월드 띠 바로 아래 (세로에서는 투구·깃발을 덜고 바 트랙만)
+      // Step 28 — 줄 전체(이름·바·배지)를 띠 아래끝 아래로 내려 지면과 겹치지 않게 한다.
       const bossX0 = (w - UI.bossFrameW * sb) / 2;
-      const bossY0 = bandY + bandH - 17;   // 이름·바·배지가 한 줄 아래로 내려와 자동전투 토글(높이 510)과 겹치지 않게
+      const bossY0 = Math.round(bandY + bandH + 2);
       // 트랙(붉은 잔량이 차는 부분)의 가운데를 화면 가운데에 맞춘다 — 투구가 왼쪽에 달려 비대칭이므로
       const trk = this.bossUI ? this.bossUI.track : null;
       const centerLocal = trk ? trk.x + trk.w / 2 : 640;
@@ -556,8 +570,9 @@
       const gx0 = G.clamp(w / 2 - centerLocal * sb, 2 - spriteL * sb, w - 2 - spriteR * sb);
       const boss = { x: gx0, y: bossY0, s: sb };
       // 중앙 안내(스킬명·구역 배너) — 월드 띠 안쪽 아래에 자막처럼 걸어 둔다
+      // Step 28 — 보스 줄이 띠 바로 아래로 내려와서 배너가 바 위끝을 스치지 않게 조금 위로 올렸다
       const sp = G.clamp(w / 620, 0.58, 1);
-      const promptY = bandY + bandH - 6;
+      const promptY = bandY + bandH - 20;
       const prompt = this._at(w / 2, promptY, sp, 640, 208);
       // 콤보 — 왼쪽 위(조이스틱 위)
       const sc = G.clamp(w / 560, 0.62, 1);
@@ -592,47 +607,77 @@
        빈 틀 그림은 왼쪽 뿔기사 투구가 달려 있어 좌우 비대칭이다. 그래서 스프라이트를 화면 가운데가 아니라
        "바 트랙의 가운데"가 640 에 오도록 앉히고, 트랙 사각형을 px 단위로 같이 내려 준다.
        가로·세로 모두 같은 트랙을 쓰고(세로는 그룹 배율로 줄어든다) 투구 크롭이 필요 없다. */
-    _bossFrameTex() {
-      const tex = G.Assets.tex.uiBossEmpty;
-      if (!tex || !tex.source) return tex;
-      if (this._bossTexCached) return this._bossTexCached;
-      const src = tex.source;
-      const k = src.width / 2172;                        // 배포용 WebP 는 절반 크기(1086)
-      const r = new PIXI.Rectangle(
-        Math.round(UI.bossSrc.x0 * k), Math.round(UI.bossSrc.y0 * k),
-        Math.round((UI.bossSrc.x1 - UI.bossSrc.x0) * k), Math.round((UI.bossSrc.y1 - UI.bossSrc.y0) * k));
-      this._bossTexCached = new PIXI.Texture({ source: src, frame: r });
-      return this._bossTexCached;
+    /* Step 28 — 저체력 경고 사선 알파. 세로는 바가 얇아(≈18px) 같은 알파로는 옅게 보인다 → 상한을 소폭 올린다. */
+    _slashAlpha(t) {
+      const lo = this.bossPortrait ? 0.40 : 0.34;
+      const hi = this.bossPortrait ? 0.68 : 0.54;
+      return lo + (hi - lo) * (0.5 + 0.5 * Math.sin(t * 4.2));
     }
 
-    _layoutBossUI() {
+    _bossFrameTex(portrait) {
+      const tex = G.Assets.tex.uiBossEmpty;
+      if (!tex || !tex.source) return tex;
+      const key = portrait ? '_bossTexCachedP' : '_bossTexCached';
+      if (this[key]) return this[key];
+      const src = tex.source;
+      const k = src.width / 2172;                        // 배포용 WebP 는 절반 크기(1086)
+      const g = portrait ? UI.bossPortrait : UI.bossSrc;
+      const r = new PIXI.Rectangle(
+        Math.round(g.x0 * k), Math.round(g.y0 * k),
+        Math.round((g.x1 - g.x0) * k), Math.round((g.y1 - g.y0) * k));
+      this[key] = new PIXI.Texture({ source: src, frame: r });
+      return this[key];
+    }
+
+    _layoutBossUI(portrait) {
+      this.bossPortrait = !!portrait;
+      const gsrc = portrait ? UI.bossPortrait : UI.bossSrc;
       const W = UI.bossFrameW;
-      const sw = UI.bossSrc.x1 - UI.bossSrc.x0;          // 2142
-      const sh = UI.bossSrc.y1 - UI.bossSrc.y0;          // 511
+      const sw = gsrc.x1 - gsrc.x0;                      // 2142 (가로) · 1846 (세로)
+      const sh = gsrc.y1 - gsrc.y0;                      // 511 (가로) · 170 (세로)
       const s = W / sw;
       const H = sh * s;
-      const tx = (UI.bossTrack.x0 - UI.bossSrc.x0) * s;
+      const tx = (UI.bossTrack.x0 - gsrc.x0) * s;
       const tw = (UI.bossTrack.x1 - UI.bossTrack.x0) * s;
-      const ty = (UI.bossTrack.y0 - UI.bossSrc.y0) * s;
+      const ty = (UI.bossTrack.y0 - gsrc.y0) * s;
       const th = (UI.bossTrack.y1 - UI.bossTrack.y0) * s;
       const X = 640 - (tx + tw / 2);                     // 트랙 가운데 = 화면 가운데
       const Y = 0;
       const track = { x: X + tx, y: Y + ty, w: tw, h: th };
+      this.bossAspect = H / W;                          // 화면 폭 → 틀 높이 비 (세로 배치가 쓴다)
+      /* Step 28 — 세로는 바 트랙만 남은 얇은 틀이라 이름·배지를 바 안쪽 한 줄에 넣는다.
+         (지면과 겹치지 않게 띠 아래 여백에 완전히 내려놓았기 때문에 위쪽에 글자를 둘 자리가 없다) */
       this.bossUI = {
-        x: X, y: Y, w: W, h: H, track,
-        name: { x: 640, y: track.y - 25 },
-        badge: { x: track.x + track.w - 46, y: track.y - 27 },
+        x: X, y: Y, w: W, h: H, track, portrait: !!portrait,
+        name: portrait ? { x: track.x + 44, y: track.y + track.h / 2 } : { x: 640, y: track.y - 25 },
+        badge: portrait ? { x: track.x + 5, y: track.y + (track.h - 16) / 2, w: 32, h: 16 }
+          : { x: track.x + track.w - 46, y: track.y - 27, w: 52, h: 22 },
       };
       if (this.bossFrame) {
+        this.bossFrame.texture = this._bossFrameTex(portrait);
         this.bossFrame.width = W;
         this.bossFrame.height = H;
         this.bossFrame.position.set(X, Y);
       }
-      if (this.bossName) { this.bossName.x = this.bossUI.name.x; this.bossName.y = this.bossUI.name.y; }
-      if (this.bossHpText) { this.bossHpText.x = track.x + track.w - 6; }
+      if (this.bossName) {
+        this.bossName.anchor.set(portrait ? 0 : 0.5, portrait ? 0.5 : 0);
+        this.bossName.style = G.style(portrait
+          ? { fontSize: 11, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 0.4, stroke: { color: 0x2a0408, width: 3.5 } }
+          : { fontSize: 16, fill: 0xffe9ec, fontWeight: '900', letterSpacing: 2, stroke: { color: 0x2a0408, width: 5 } });
+        this.bossName.x = this.bossUI.name.x; this.bossName.y = this.bossUI.name.y;
+      }
+      if (this.bossHpText) {
+        this.bossHpText.style = G.style(portrait
+          ? { fontSize: 9.5, fill: 0xffd7dc, fontWeight: '800', stroke: { color: 0x2a0408, width: 2.5 } }
+          : { fontSize: 11, fill: 0xffd7dc, fontWeight: '800', stroke: { color: 0x2a0408, width: 3 } });
+        this.bossHpText.x = track.x + track.w - 6;
+      }
       if (this.bossPhaseText) {
-        this.bossPhaseText.x = this.bossUI.badge.x + 26;
-        this.bossPhaseText.y = this.bossUI.badge.y + 11;
+        this.bossPhaseText.style = G.style(portrait
+          ? { fontSize: 9.5, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 0.5, stroke: { color: 0x2a0408, width: 2.5 } }
+          : { fontSize: 18, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 1, stroke: { color: 0x2a0408, width: 4 } });
+        this.bossPhaseText.x = this.bossUI.badge.x + this.bossUI.badge.w / 2;
+        this.bossPhaseText.y = this.bossUI.badge.y + this.bossUI.badge.h / 2;
       }
     }
 
@@ -640,7 +685,7 @@
     relayout(mode, w, h) {
       this.mode = mode;
       this.vw = w; this.vh = h;
-      this._layoutBossUI();
+      this._layoutBossUI(mode === 'portrait');
       const L = (mode === 'portrait') ? this._portraitLayout(w, h) : this._landscapeLayout(w, h);
       this.L = L;
       const put = (g, t) => {
@@ -802,7 +847,23 @@
       };
       const hasAttack = art('attack', tex.uiAttackNormal, tex.uiAttackPressed, b.attack.press > 0.02);
       const hasJump = art('jump', tex.uiJumpNormal, tex.uiJumpPressed, b.jump.press > 0.02);
-      const hasDodge = art('dodge', tex.uiDodgeReady, tex.uiDodgeCool, ((kaelC && kaelC.dodgeCD) || 0) > 0);
+      const hasDodge = art('dodge', tex.uiDodgeReady, tex.uiDodgeReady, false);
+      /* Step 28 — 회피 재사용 대기: 준비 그림에 어두운 틴트 + 가운데 모래시계 표식 (그림은 바꾸지 않는다) */
+      const dodgeCdOn = ((kaelC && kaelC.dodgeCD) || 0) > 0;
+      const dArt = this.artBtns && this.artBtns.dodge;
+      if (dArt && dArt.sprite && dArt.sprite.texture) dArt.sprite.tint = dodgeCdOn ? 0x707880 : 0xffffff;
+      if (this.dodgeMark) {
+        const showMark = dodgeCdOn && dArt && dArt.sprite.visible && !!this.dodgeMark.texture;
+        this.dodgeMark.visible = !!showMark;
+        if (showMark) {
+          const dh = dArt.sprite.height * 0.46;
+          this.dodgeMark.height = dh;
+          this.dodgeMark.width = dh * (this._dodgeMarkAspect || 0.74);
+          this.dodgeMark.x = dArt.sprite.x;
+          this.dodgeMark.y = dArt.sprite.y;
+          this.dodgeMark.alpha = 1;
+        }
+      }
       const hasMoveL = art('moveLeft', tex.uiMoveLeftNormal, tex.uiMoveLeftPressed, moveL);
       const hasMoveR = art('moveRight', tex.uiMoveRightNormal, tex.uiMoveRightPressed, moveR);
       this._dodgeArtShown = hasDodge;
@@ -1249,7 +1310,7 @@
             this.bossSlash.width = T.w;
             this.bossSlash.height = bhei * ksy;
             this.bossSlash.position.set(T.x, T.y + T.h / 2 - (bhei * ksy) / 2);
-            this.bossSlash.alpha = 0.34 + 0.20 * (0.5 + 0.5 * Math.sin((game.time || 0) * 4.2));
+            this.bossSlash.alpha = this._slashAlpha(game.time || 0);
             this.bossSlashMask.position.set(T.x - 1, T.y - 1);
             this.bossSlashMask.width = T.w + 2;
             this.bossSlashMask.height = T.h + 2;
@@ -1279,13 +1340,17 @@
         this.bossPhaseText.scale.set(bs, bs);
         // 배지 판·단계 점은 보스 바를 그리는 이 그래픽에 함께 그림
         const bd = B.badge;
-        this.bossG.roundRect(bd.x, bd.y, 52, 22, 7).fill({ color: 0x140a06, alpha: 0.92 });
-        this.bossG.roundRect(bd.x, bd.y, 52, 22, 7).stroke({ width: 1.6, color: col, alpha: 0.95 });
-        const total = (game.boss.phases && game.boss.phases.length) || 2;
-        const idx = game.boss.phaseIdx | 0;
-        for (let i = 0; i < total; i++) {
-          const px2 = bd.x - 8 - i * 11;      // 단계 점은 배지 왼쪽으로 (바 오른 끝을 넘지 않게)
-          diamond(this.bossG, px2, bd.y + 11, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
+        const bw = bd.w || 52, bh = bd.h || 22;
+        this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).fill({ color: 0x140a06, alpha: 0.92 });
+        this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).stroke({ width: 1.6, color: col, alpha: 0.95 });
+        // 단계 점은 배지 왼쪽으로 — 세로는 바 안쪽 한 줄이라 자리가 없어 배지 색으로만 알린다
+        if (!B.portrait) {
+          const total = (game.boss.phases && game.boss.phases.length) || 2;
+          const idx = game.boss.phaseIdx | 0;
+          for (let i = 0; i < total; i++) {
+            const px2 = bd.x - 8 - i * 11;      // 단계 점은 배지 왼쪽으로 (바 오른 끝을 넘지 않게)
+            diamond(this.bossG, px2, bd.y + 11, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
+          }
         }
         this.bossPips.visible = false;      // 판은 bossG 에 그린다 (한 그룹으로 정렬) 
       } else {
@@ -1340,8 +1405,9 @@
       const sweepCd = (key, btn, cur, max) => {
         const t2 = this.cdTexts[key];
         const fx = this.btnFxGfx[key];
-        // 그림 버튼(카엘 스킬)은 부채꼴로 덮지 않고 테두리 진행 호로 남은 시간을 보여 준다
-        const ringStyle = key === 'skill1' && this._kaelSkillArt();
+        // 그림 버튼(카엘 스킬·회피)은 부채꼴로 덮지 않고 테두리 진행 호로 남은 시간을 보여 준다
+        const ringStyle = (key === 'skill1' && this._kaelSkillArt())
+          || (key === 'dodge' && this.artBtns && this.artBtns.dodge && this.artBtns.dodge.sprite.visible);
         if (cur > 0) {
           const p = G.clamp(cur / max, 0, 1);
           t2.visible = cur >= 0.1;
@@ -1350,7 +1416,7 @@
           if (ringStyle) {
             fx.arc(btn.x, btn.y, btn.r - 1, -Math.PI / 2, -Math.PI / 2 + G.TAU * p)
               .stroke({ width: 4.5, color: 0x8fc4ff, alpha: 0.95 });
-            t2.y = btn.y + 21;      // 그림 속 모래시계를 가리지 않게 아래쪽에 남은 초를 둔다
+            t2.y = btn.y + (key === 'dodge' ? 22 : 21);      // 그림 속 모래시계를 가리지 않게 아래쪽에 남은 초를 둔다
           } else {
             fx.moveTo(btn.x, btn.y);
             fx.arc(btn.x, btn.y, btn.r * 0.98, -Math.PI / 2, -Math.PI / 2 + G.TAU * p);

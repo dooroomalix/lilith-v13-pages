@@ -61,6 +61,9 @@
     uiBossChargeImminent: 'assets/ui/boss-charge-imminent.webp',
     uiDodgePerfect: 'assets/ui/dodge_success_perfect.webp',   // 완벽 회피 — 황동 잔상 두 줄·네 갈래 별빛
     uiDodgeNormal: 'assets/ui/dodge_success_normal.webp',     // 일반 회피 — 짧은 잔상 한 줄
+    /* Step 28 — 회피 재사용 대기 표식(모래시계) · 보상 수량판(석조·황동) */
+    uiDodgeCoolMark: 'assets/ui/dodge-cooldown-mark.webp',    // 대기 중 준비 그림 위에 올리는 모래시계
+    uiRewardCount: 'assets/ui/reward-count.webp',             // 보상 수량판 (숫자 없음 — ×N 을 위에 그린다)
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)
