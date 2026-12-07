@@ -535,12 +535,17 @@
             window: !!(tex.uiRewardWinClaim || tex.uiRewardWindow), slot: !!tex.uiRewardSlot, coin: !!tex.uiRewardCoin,
             claim: !!(tex.uiRewardClaim || tex.uiRewardWinClaim), claimed: !!(tex.uiRewardClaimed || tex.uiRewardWinClaimed),
             autoOn: !!tex.uiAutoOn, autoOff: !!tex.uiAutoOff,
+            jumpCue: !!tex.uiCueJump, bossTrail: !!tex.uiBossTrail,
           },
           hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
             track: h._hpTrack || null, fill: h._hpFill || null },
           boss: { crop: false, box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.track : null,
             track: h._bossTrack || null, fill: h._bossFill || null, frame: h.bossUI || null,
             portrait: !!h.bossPortrait, aspect: +(h.bossAspect || 0).toFixed(4),
+            ghost: h._bossGhostP === undefined ? null : +h._bossGhostP.toFixed(4),
+            trail: h._bossTrail || null,
+            trailOn: !!(h.bossTrail && h.bossTrail.visible),
+            trailTex: !!(h.bossTrail && h.bossTrail.texture),
             nameBox: box(h.bossName), badgeBox: box(h.bossPhaseText), hpBox: box(h.bossHpText),
             slash: h.bossSlash ? { alpha: +h.bossSlash.alpha.toFixed(3), visible: !!h.bossSlash.visible } : null },
           skill: {
@@ -573,6 +578,13 @@
             window: !!game.perfectWindow,
             art: box(h.cue),
             tex: h.cue && h.cue.visible && h.cue.texture === tex.uiCueDodge ? 'dodge' : null,
+            /* Step 29 — 점프 회피 안내(심연 균열·봉인 파동·봉인 사선) */
+            jump: {
+              art: box(h.cueJump),
+              tex: h.cueJump && h.cueJump.visible && h.cueJump.texture === tex.uiCueJump ? 'jump' : null,
+              alpha: h.cueJump ? +h.cueJump.alpha.toFixed(3) : null,
+              win: h._jumpCue ? { left: h._jumpCue.left, kind: h._jumpCue.kind } : null,
+            },
             kael: game.kael ? { x: +game.kael.x.toFixed(1), y: +game.kael.y.toFixed(1) } : null,
             kaelBox: (() => { try { const b = game.kael.obj.getBounds();
               return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) }; }

@@ -64,6 +64,9 @@
     /* Step 28 — 회피 재사용 대기 표식(모래시계) · 보상 수량판(석조·황동) */
     uiDodgeCoolMark: 'assets/ui/dodge-cooldown-mark.webp',    // 대기 중 준비 그림 위에 올리는 모래시계
     uiRewardCount: 'assets/ui/reward-count.webp',             // 보상 수량판 (숫자 없음 — ×N 을 위에 그린다)
+    /* Step 29 — 점프로 피하는 패턴 안내(위 화살표·장화) · 보스 피격 잔상(황동 띠) */
+    uiCueJump: 'assets/ui/jump_cue.webp',                     // 심연 균열·봉인 파동·봉인 사선 — 점프 입력 타이밍
+    uiBossTrail: 'assets/ui/boss-damage-trail.webp',          // 보스 바에서 방금 잃은 체력 자리에 남는 황동 띠
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)

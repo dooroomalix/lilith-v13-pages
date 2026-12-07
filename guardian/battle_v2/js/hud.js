@@ -53,6 +53,8 @@
     potionArt: 68, potionBadgeW: 42, skillBadge: 32, cueSize: 92,
     /* Step 27 — 회피 성공 표식(640×320 아트) 화면 폭 */
     dodgeFxW: 250,
+    /* Step 29 — 점프 회피 안내 표식 화면 크기(가로 315 : 세로 320 아트) */
+    cueJumpSize: 104,
   };
 
   /* 모서리가 잘린 판타지 패널 경로 */
@@ -151,7 +153,7 @@
         this.nameText, this.classText, this.hpNum, this.mpNum]);
       put(this.gArea, [this.rightG, this.areaText, this.timerText]);
       put(this.gMap, [this.minimapG, this.minimapDots, this.mapLabel]);
-      put(this.gBoss, [this.bossFrame, this.bossGhostG, this.bossFill, this.bossSlash, this.bossTicks, this.bossG,
+      put(this.gBoss, [this.bossFrame, this.bossGhostG, this.bossTrail, this.bossTrailMask, this.bossFill, this.bossSlash, this.bossTicks, this.bossG,
         this.bossName, this.bossHpText, this.bossPhaseText, this.bossPips]);
       put(this.gJoy, [this.joyG]);
       put(this.gPrompt, [this.promptText, this.phaseText]);
@@ -266,6 +268,14 @@
       root.addChild(this.bossFrame);
       this.bossGhostG = new PIXI.Graphics();     // 잔상(방금 잃은 체력)
       root.addChild(this.bossGhostG);
+      /* Step 29 — 방금 잃은 체력 자리[p..ghost]에만 황동 띠 아트를 남긴다. 붉은 잔량 필 뒤에 깔린다. */
+      this.bossTrail = new PIXI.Sprite(G.Assets.tex.uiBossTrail);
+      this.bossTrail.visible = false;
+      root.addChild(this.bossTrail);
+      this.bossTrailMask = new PIXI.Graphics();
+      this.bossTrailMask.rect(0, 0, 1, 1).fill({ color: 0xffffff });
+      root.addChild(this.bossTrailMask);
+      this.bossTrail.mask = this.bossTrailMask;
       this.bossFill = new PIXI.Sprite(G.Assets.tex.uiBossFill);
       this.bossFill.visible = false;
       root.addChild(this.bossFill);
@@ -400,6 +410,11 @@
       this.cue.anchor.set(0.5, 1);
       this.cue.visible = false;
       root.addChild(this.cue);
+      /* Step 29 — 점프 회피 안내 표식 — 같은 자리(발밑)에, 점프로 피하는 패턴일 때만 */
+      this.cueJump = new PIXI.Sprite(G.Assets.tex.uiCueJump);
+      this.cueJump.anchor.set(0.5, 1);
+      this.cueJump.visible = false;
+      root.addChild(this.cueJump);
       /* Step 27 — 회피 성공 표식(일반·완벽) 풀. 회피가 실제로 타격을 막아낸 순간 발밑에 잠깐 남는다. */
       this.dodgeFx = [];
       // Step 19 — 페이즈 배지 뒤 판·단계 점(● ○ ○)
@@ -1274,7 +1289,10 @@
         // ① 안쪽을 살짝 어둡게 — 석조 틀 자체의 어두운 홈을 한 번 더 눌러 붉은 잔량이 뜨게 한다
         this.bossGhostG.roundRect(T.x, T.y, T.w, T.h, 3).fill({ color: 0x14060a, alpha: 0.55 });
         // ② 잔상(방금 잃은 체력) — 붉은 필 뒤에 살색으로 남는다
-        this.bossGhostG.roundRect(T.x, T.y, T.w * this.bossGhost(), T.h, 3).fill({ color: 0xffb0b8, alpha: 0.32 });
+        const ghostP = this.bossGhost();
+        this.bossGhostG.roundRect(T.x, T.y, T.w * ghostP, T.h, 3).fill({ color: 0xffb0b8, alpha: 0.20 });
+        /* Step 29 — 방금 잃은 구간[지금 HP..잔상 HP]에 황동 띠 아트를 남긴다 */
+        this._drawBossTrail(T, p, ghostP);
         // ③ 붉은 잔량 필 — 원본을 늘리지 않고 마스크로 오른쪽만 HP% 만큼 잘라 낸다
         const ft = G.Assets.tex.uiBossFill;
         if (this.bossFill && ft && ft.source) {
@@ -1357,6 +1375,9 @@
         if (this.bossFrame) this.bossFrame.visible = false;
         if (this.bossFill) this.bossFill.visible = false;
         if (this.bossSlash) this.bossSlash.visible = false;
+        if (this.bossTrail) this.bossTrail.visible = false;
+        if (this.bossTrailMask) this.bossTrailMask.clear();
+        this._bossTrail = null;
         this._bossFill = null;
         this._bossTrack = null;
         this.bossName.alpha = 0;
@@ -1505,6 +1526,40 @@
       return this._bossGhostP;
     }
 
+    /* Step 29 — 보스 체력바 피격 잔상(황동 띠).
+       원본 2172×724 에서 황동 띠만 잘라(2140×80 → 배포 WebP 1000×37) 보스 바 폭에 놓고,
+       붉은 잔량 필과 잔상 사이(방금 잃은 구간)만 마스크로 남긴다.
+       바 높이가 얇은 세로 화면에서도 띠가 바 밖으로 나가지 않게 높이를 92%로 제한한다. */
+    _drawBossTrail(T, p, ghostP) {
+      const tr = this.bossTrail;
+      const tex = G.Assets.tex ? G.Assets.tex.uiBossTrail : null;
+      const lost = ghostP - p;
+      if (!tr || !tex || !tex.source) return;
+      if (lost <= 0.004) {
+        tr.visible = false;
+        this._bossTrail = null;
+        return;
+      }
+      const k = T.w / tex.source.width;
+      tr.visible = true;
+      tr.width = T.w;
+      tr.height = tex.source.height * k;
+      if (tr.height > T.h * 0.92) {           // 세로의 얇은 바 — 높이를 바 안쪽으로
+        tr.height = T.h * 0.92;
+        tr.width = tr.height * (tex.source.width / tex.source.height);
+      }
+      tr.position.set(T.x, T.y + (T.h - tr.height) / 2);
+      const mx = T.x + T.w * p;
+      const mw = T.w * lost;
+      if (this.bossTrailMask) {
+        this.bossTrailMask.clear();
+        this.bossTrailMask.rect(mx, T.y - 1, mw, T.h + 2).fill({ color: 0xffffff });
+      }
+      tr.alpha = 0.30 + 0.30 * G.clamp(lost / 0.06, 0, 1);   // 막 잃은 순간이 가장 밝고, 잔상이 따라오면 옅어진다
+      this._bossTrail = { x: +mx.toFixed(1), y: +tr.y.toFixed(1), w: +mw.toFixed(1), h: +tr.height.toFixed(1),
+        lost: +lost.toFixed(4), alpha: +tr.alpha.toFixed(3), bar: Math.round(T.w * 1000) / 1000 };
+    }
+
     /* 협동 게이지 링 · 준비/지속/대기 상태 (매 프레임) */
     _drawCoop(game) {
       const b = this.buttons.coop;
@@ -1600,28 +1655,58 @@
       }
     }
 
+    /* Step 29 — 점프로 피하는 패턴(심연 균열·봉인 파동·봉인 사선)의 점프 입력 타이밍.
+       각 장판이 실제로 터지는 시각(at+dur)을 기준으로, 남은 장판 중 가장 이른 폭발까지 0.62초 이내면 켠다.
+       점프 한 번의 공중 시간이 약 0.94초라 연속 장판도 한 번에 넘어간다.
+       (회피 표식이 떠 있는 반격 창(perfectWindow) 중에는 회피 표식이 우선이다) */
+    _jumpCueWindow(game) {
+      const b = game && game.boss;
+      if (!b || !b.alive || b.state !== 'windup') return null;
+      if (b.kind !== 'rift' && b.kind !== 'seal' && b.kind !== 'lane') return null;
+      const qs = b.teleTargets || [];
+      let left = Infinity;
+      for (const q of qs) {
+        if (!q || q.done) continue;
+        const d = ((q.at || 0) + (q.dur || 0)) - (b.stateT || 0);
+        if (d < left) left = d;
+      }
+      if (!(left <= 0.62)) return null;
+      return { left: +left.toFixed(3), kind: b.kind };
+    }
+
     _drawCue(game) {
-      const c = this.cue;
-      if (!c) return;
-      const tex = G.Assets.tex ? G.Assets.tex.uiCueDodge : null;
+      const dodgeTex = G.Assets.tex ? G.Assets.tex.uiCueDodge : null;
+      const jumpTex = G.Assets.tex ? G.Assets.tex.uiCueJump : null;
       const k = game && game.kael;
-      const on = !!(tex && game && game.perfectWindow && k && k.state !== 'dead' && k.obj && k.obj.getBounds);
-      c.visible = on;
+      const alive = !!(k && k.state !== 'dead' && k.obj && k.obj.getBounds);
+      const dodgeOn = !!(dodgeTex && game && game.perfectWindow && alive);
+      const jw = (!dodgeOn && jumpTex && alive) ? this._jumpCueWindow(game) : null;
+      const c = this.cue, jc = this.cueJump;
+      if (c) { c.visible = dodgeOn; if (dodgeOn && c.texture !== dodgeTex) c.texture = dodgeTex; }
+      if (jc) { jc.visible = !!jw; if (jw && jc.texture !== jumpTex) jc.texture = jumpTex; }
+      this._jumpCue = jw;
+      const on = dodgeOn ? c : (jw ? jc : null);
       if (!on) return;
-      if (c.texture !== tex) c.texture = tex;
       let bx = null;
       try { bx = k.obj.getBounds(); } catch (e) { bx = null; }
-      if (!bx || !bx.width) { c.visible = false; return; }
-      const par = c.parent || this.root;
+      if (!bx || !bx.width) { on.visible = false; if (on === jc) this._jumpCue = null; return; }
+      const par = on.parent || this.root;
       const lp = par.toLocal(new PIXI.Point(bx.x + bx.width / 2, bx.y));
       const sc = Math.max(0.0001, (par.worldTransform ? par.worldTransform.a : 1));
-      const pulse = 1 + 0.06 * Math.sin((game.time || 0) * 12);
-      const d = (UI.cueSize / sc) * pulse;
-      c.width = d;
-      c.height = d;
-      c.x = lp.x;
-      c.y = lp.y - 2 / sc;
-      c.alpha = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin((game.time || 0) * 10));
+      const t = game.time || 0;
+      const pulse = 1 + 0.06 * Math.sin(t * 12);
+      const size = (on === jc ? UI.cueJumpSize : UI.cueSize) / sc;
+      on.width = size * pulse;
+      on.height = size * pulse;
+      on.x = lp.x;
+      on.y = lp.y - 2 / sc;
+      if (on === jc) {
+        /* 나타날 때 부드럽게 — 폭발이 가까울수록 진해진다 */
+        const fade = G.clamp((0.62 - (jw ? jw.left : 0)) / 0.14, 0, 1);
+        on.alpha = (0.66 + 0.34 * (0.5 + 0.5 * Math.sin(t * 14))) * (0.35 + 0.65 * fade);
+      } else {
+        on.alpha = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(t * 10));
+      }
     }
 
     _drawAuto(game) {
