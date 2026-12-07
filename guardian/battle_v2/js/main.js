@@ -536,6 +536,7 @@
             claim: !!(tex.uiRewardClaim || tex.uiRewardWinClaim), claimed: !!(tex.uiRewardClaimed || tex.uiRewardWinClaimed),
             autoOn: !!tex.uiAutoOn, autoOff: !!tex.uiAutoOff,
             jumpCue: !!tex.uiCueJump, bossTrail: !!tex.uiBossTrail,
+            stompCue: !!tex.uiStompCue, stompWave: !!tex.uiStompWave, stompGlow: !!tex.uiStompGlow,
           },
           hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
             track: h._hpTrack || null, fill: h._hpFill || null },
@@ -573,6 +574,24 @@
             art: box(h.skillBadge),
             tex: !h.skillBadge || !h.skillBadge.visible ? null : (h.skillBadge.texture === tex.uiSkillBadgeCool ? 'cool' : (h.skillBadge.texture === tex.uiSkillBadgeReady ? 'ready' : null)),
             cd: game.cooldowns ? +game.cooldowns.skill2.toFixed(2) : null,
+          },
+          /* Step 30 — 발구르기(지진파): 발밑 예고 표식 · 퍼지는 파도 · 바닥 잔광 */
+          stomp: {
+            cue: box(game.boss && game.boss.cueArt),
+            cueTex: !!(game.boss && game.boss.cueArt && game.boss.cueArt.visible
+              && game.boss.cueArt.texture === tex.uiStompCue),
+            cueAlpha: game.boss && game.boss.cueArt ? +game.boss.cueArt.alpha.toFixed(3) : null,
+            wave: (game.boss && game.boss.wave) ? {
+              R: Math.round(game.boss.wave.R), x0: Math.round(game.boss.wave.x0), y0: Math.round(game.boss.wave.y0),
+              band: Math.round(game.boss.wave.band),
+              hit: !!game.boss.wave.hit, t: +game.boss.wave.t.toFixed(2),
+            } : null,
+            art: box(game.boss && game.boss.waveArt),
+            artTex: !!(game.boss && game.boss.waveArt && game.boss.waveArt.visible
+              && game.boss.waveArt.texture === tex.uiStompWave),
+            glow: box(game.boss && game.boss.stompGlow),
+            glowOn: !!(game.boss && game.boss.stompGlow && game.boss.stompGlow.visible),
+            logN: (game.boss && game.boss.waveLog) ? game.boss.waveLog.length : 0,
           },
           cue: {
             window: !!game.perfectWindow,

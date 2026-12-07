@@ -1083,6 +1083,9 @@
    *   rift : 바닥을 가로지르는 심연 균열 세 곳 — 0.4초 간격으로 갈라진다(깊이 이동·점프로 회피)
    *   seal : 보스를 중심으로 고리 두 개가 0.6초 간격으로 퍼진다(점프로 넘는다)
    *   lane : 내가 서 있는 깊이 줄 전체가 봉인된다(다른 줄로 옮기거나 점프)
+   * Step 30 신규
+   *   stomp : 바닥을 내리찍어 황동 지진파가 보스좌우로 퍼진다 — 바닥 전체가 위험하므로
+   *           파도가 내 발밑을 지나갈 때 점프(z>40)해야 한다. 도달 거리 1120px · 속도 1500px/s · 띠 폭 band.
    */
   const PATTERN = {
     slam: { tele: 1.1, color: 0xff3355, dmg: 50, radius: 230, shape: 'ellipse' },
@@ -1094,6 +1097,7 @@
     rift: { tele: 1.70, color: 0x4fd6ff, dmg: 38, radius: 152, shape: 'ellipse', stagger: 3, gap: 0.40 },
     seal: { tele: 1.75, color: 0x5fe0ff, dmg: 44, radius: 250, shape: 'ring', band: 74, waves: [0.44, 0.78], dur: 0.14, grow: 1.65 },
     lane: { tele: 1.32, color: 0x38b8ff, dmg: 42, radius: 78, shape: 'lane' },
+    stomp: { tele: 1.55, color: 0xffc75a, dmg: 40, radius: 96, shape: 'wave', speed: 1500, reach: 1120 },
   };
 
   class Boss extends Unit {
@@ -1132,6 +1136,12 @@
       this.ringLog = [];        // 검증용: 고리·사선 파동 판정 기록 (Step 18)
       this.burstLog = [];       // 검증용: 시차 장판(균열) 폭발 기록 (Step 18)
       this.patternCount = {};   // 검증용: 패턴별 시전 횟수 누적 (로그가 밀려도 남는다)
+      /* Step 30 — 발구르기 지진파 상태(판정·검증 기록) */
+      this.wave = null;
+      this.waveArt = null;
+      this.stompGlow = null;
+      this.glowT = 0;
+      this.waveLog = [];
 
       this.addHalo(0xff5a3c, 620, 0.16);
       this.addShadow(370, 0.56, 0xff7a8a);
@@ -1197,6 +1207,12 @@
          아트는 판정 타원과 같은 크기로 그려 위험 범위를 그대로 보여 준다. */
       this.teleArt = [];
       this.teleArtOn = false;
+      /* Step 30 — 발구르기 예고 표식은 바닥 그래픽(tele)에 두면 보스 몸에 가리므로,
+         보스 자신의 컨테이너(obj) 마지막 자식으로 얹어 몸 위에 보이게 한다. */
+      this.cueArt = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.cueArt.anchor.set(0.5);
+      this.cueArt.visible = false;
+      this.obj.addChild(this.cueArt);
     }
 
     get headY() { return this.y - this.baseH; }
@@ -1219,14 +1235,38 @@
       for (const s of this.teleArt) if (s.visible) s.visible = false;
     }
 
+    /* Step 30 — 발구르기 지진파·바닥 잔광 스프라이트(지연 생성).
+       예고 그래픽(tele)은 타격 뒤 알파가 빠지므로, 파도는 바닥 레이어에 따로 둔다. */
+    _waveArt() {
+      if (!this.waveArt) {
+        this.waveArt = new PIXI.Sprite(PIXI.Texture.EMPTY);
+        this.waveArt.anchor.set(0.5, 0.88);
+        this.waveArt.visible = false;
+        this.game.bossTeleLayer.addChild(this.waveArt);
+      }
+      return this.waveArt;
+    }
+
+    _glowArt() {
+      if (!this.stompGlow) {
+        this.stompGlow = new PIXI.Sprite(PIXI.Texture.EMPTY);
+        this.stompGlow.anchor.set(0.5, 0.5);
+        this.stompGlow.visible = false;
+        this.game.bossTeleLayer.addChild(this.stompGlow);
+      }
+      return this.stompGlow;
+    }
+
     /* 예고 단계별 아트 — 진행률 p가 0.62를 넘으면 '임박' 그림으로 바뀐다.
        multi: 1·2·3 깃발이 터지는 순서를 그대로 알려 준다. */
     _drawTeleArt(targets) {
       const T = (G.Assets && G.Assets.tex) || {};
       const kind = this.kind;
+      if (this.cueArt) this.cueArt.visible = false;
       const ok = (kind === 'multi' && T.uiMultiRing1 && T.uiMultiRing2 && T.uiMultiRing3)
         || (kind === 'slam' && T.uiBossSlamEarly && T.uiBossSlamImminent)
-        || (kind === 'line' && T.uiBossChargeEarly && T.uiBossChargeImminent);
+        || (kind === 'line' && T.uiBossChargeEarly && T.uiBossChargeImminent)
+        || (kind === 'stomp' && !!T.uiStompCue);
       this.teleArtOn = !!ok;
       if (!ok) { this._teleArtClear(); return; }
       const tele = this.cfg ? this.cfg.tele : 1;
@@ -1258,6 +1298,24 @@
         s.width = q.r * 2; s.height = q.r * 0.8;
         s.alpha = 0.42 + 0.58 * p;
         for (let i = 1; i < this.teleArt.length; i++) this.teleArt[i].visible = false;
+      } else if (kind === 'stomp') {
+        /* 발구르기 — 보스 몸 위(가슴 높이)에 "곰 내려찍는다" 표식(장화+아래 화살)을 띄운다.
+           바닥에 깔면 보스 몸·조작 버튼에 가리고, 머리 위는 상단 HUD 에 닿아 몸 위를 골랐다.
+           남은 시간 0.22초 안에는 깜박인다. */
+        const s = this.cueArt;
+        if (T.uiStompCue && s.texture !== T.uiStompCue) s.texture = T.uiStompCue;
+        const p = G.clamp(this.stateT / tele, 0, 1);
+        /* 화면 배율(세로 카메라·띠 축소)과 무관하게 같은 크기로 보이게 나눈다 */
+        const root = this.game.scene && this.game.scene.root;
+        const sc = Math.max(0.05, (root && root.worldTransform) ? root.worldTransform.a : 1);
+        const sz = (120 + 26 * p) / sc;
+        s.visible = true;
+        s.x = 0; s.y = -(this.baseH || 382) * 0.60;
+        s.width = sz; s.height = sz * 0.79;
+        const left = tele - this.stateT;
+        const blink = left < 0.22 && Math.floor(left * 26) % 2 === 0;
+        s.alpha = blink ? 1 : 0.62 + 0.38 * p;
+        this._teleArtClear();
       } else {
         const s = this._teleArtAt(0);
         const a = (this.teleTarget && this.teleTarget.angle) || 0;
@@ -1347,6 +1405,11 @@
       this.dying = true;
       this.state = 'dying';
       this.stateT = 0;
+      /* Step 30 — 쓰러지는 순간 지진파·잔광도 같이 걷는다(판 끝까지 남지 않게) */
+      this.wave = null;
+      if (this.waveArt) this.waveArt.visible = false;
+      if (this.stompGlow) this.stompGlow.visible = false;
+      if (this.cueArt) this.cueArt.visible = false;
       this.game.onBossKilled();
     }
 
@@ -1373,6 +1436,16 @@
         const p = staggered && q.at !== undefined
           ? G.clamp((this.stateT - q.at) / Math.max(0.12, q.dur || 0.3), 0, 1)
           : G.clamp(this.stateT / this.cfg.tele, 0, 1);
+        if (this.kind === 'stomp') {
+          /* 발구르기 — 바닥 전체(모든 깊이)가 흔들린다. 점프(z>40)만 피할 수 있으므로
+             바닥을 얇게 물들여 "곰 내려찍는다"를 알리고, 실제 타이밍은 머리 위 표식이 맡는다. */
+          g.rect(120, 492, 1040, 172).fill({ color: 0x2a1a06, alpha: 0.30 });
+          g.rect(120, 492, 1040, 172).fill({ color: base, alpha: 0.05 + 0.13 * p });
+          g.moveTo(120, 492).lineTo(1160, 492).stroke({ color: base, width: 2.2, alpha: 0.20 + 0.25 * p });
+          g.moveTo(120, 664).lineTo(1160, 664).stroke({ color: base, width: 2.2, alpha: 0.20 + 0.25 * p });
+          g.moveTo(this.x, 492).lineTo(this.x, 664).stroke({ color: 0xfff0c8, width: 2.6, alpha: 0.16 + 0.22 * p });
+          continue;
+        }
         if (q.lane) {
           /* 봉인 사선 — 화면 폭 전체의 깊이 줄이 잠긴다 */
           const x0 = 140, x1 = 1140, hh = q.half;
@@ -1514,6 +1587,10 @@
       } else if (kind === 'lane') {
         /* 봉인 사선 — 내가 서 있는 깊이 줄 전체가 봉인된다. 다른 줄로 옮기거나 점프한다. */
         this.teleTargets = [{ x: this.x, y: G.clamp(h.y, 492, 664), half: cfg.radius, lane: true, at: cfg.tele - 0.02, dur: 0 }];
+      } else if (kind === 'stomp') {
+        /* 발구르기 — 보스 발밑에서 좌우로 퍼지는 지진파. 타격 시각은 예고 끝(cfg.tele)이고,
+           HUD 점프 안내가 "파도가 내 자리에 닿는 시각"을 계산할 수 있도록 거리·속도를 넘긴다. */
+        this.teleTargets = [{ x: this.x, y: this.y, at: +(cfg.tele - 0.02).toFixed(3), dur: 0, wave: true }];
       } else {
         this.teleTargets = [this.teleTarget];
       }
@@ -1595,6 +1672,8 @@
         this.kbV *= Math.pow(0.002, dt);
         if (this.kbV < 3) this.kbV = 0;
       }
+      /* Step 30 — 지진파는 보스 상태(예고·타격·대기)와 무관하게 자기 수명대로 나간다 */
+      this._updateWave(dt, target);
 
       const breathe = Math.sin(this.bobT * 1.5) * 3;
       let tintFlash = 0xffffff;
@@ -1791,10 +1870,112 @@
       return Math.hypot(px - qx, (py - qy) / 0.4) < r;
     }
 
+    /* ================= Step 30 — 발구르기 지진파 =================
+     * 내리찍는 순간 보스 발밑에서 시작해 좌우로 동시에 퍼진다(속도 1500px/s, 도달 1120px).
+     *  · 판정: 앞머리에서 ±band(≈96px · 페이즈 배율) 안 + 땅위(z<=40). 공중(z>40)이면 넘어간다.
+     *  · 파도 아트는 앞머리 위치의 두 배 폭으로 그려 양 끝 봉우리가 실제 피해 위치와 맞는다.
+     */
+    _startWave(target) {
+      const g = this.game, cfg = this.cfg || {};
+      const speed = cfg.speed || 1500;
+      const reach = cfg.reach || 1120;
+      this.wave = {
+        x0: this.x, y0: this.y, t: 0, R: 0, hit: false,
+        speed, reach, band: Math.max(44, cfg.radius * 0.9),
+        dmg: cfg.dmg || 40, life: +(reach / speed + 0.10).toFixed(3),
+      };
+      const s = this._waveArt();
+      const tex = G.Assets.tex ? G.Assets.tex.uiStompWave : null;
+      if (tex) s.texture = tex;
+      s.visible = true;
+      s.x = this.x; s.y = this.y + 8;
+      s.width = 220; s.height = 220 * 0.245;
+      s.alpha = 1;
+      g.scene.shake(18, 0.5, { dirY: 0.55 });
+      g.fx.debris(this.x, this.y, 14, 0xffc98a, 1.4);
+      g.fx.sparkBurst(this.x, this.y - 8, 0xffd27a, 26, 640, Math.PI);
+      G.Sfx.hit(true);
+      if (this.waveLog) {
+        this.waveLog.push({ kind: 'stomp', x0: Math.round(this.x), y0: Math.round(this.y),
+          band: Math.round(this.wave.band), dmg: this.wave.dmg,
+          t: +g.time.toFixed(2), start: true });
+        if (this.waveLog.length > 40) this.waveLog.shift();
+      }
+    }
+
+    _updateWave(dt, target) {
+      const g = this.game, w = this.wave;
+      // 파도가 끝난 뒤 바닥 잔광은 서서히 사라진다
+      if (!w) {
+        if (this.stompGlow && this.stompGlow.visible) {
+          this.glowT -= dt;
+          this.stompGlow.alpha = Math.max(0, this.glowT / 0.7) * 0.85;
+          if (this.glowT <= 0) this.stompGlow.visible = false;
+        }
+        return;
+      }
+      w.t += dt;
+      w.R = Math.min(w.reach, w.t * w.speed);
+      const s = this.waveArt;
+      if (s) {
+        const wid = Math.max(180, w.R * 2 + 160);
+        s.width = wid;
+        s.height = wid * 0.245;
+        s.x = w.x0; s.y = w.y0 + 8;
+        s.alpha = Math.min(1, 0.55 + w.t * 3);
+      }
+      if (target) {
+        /* 검증용 — 앞머리가 내 x 를 지나간 순간의 높이(z)를 남긴다(점프 회피 확인) */
+        const dxp = Math.abs(target.x - w.x0);
+        if (!w.passed && w.R >= dxp) {
+          w.passed = true;
+          if (this.waveLog) {
+            this.waveLog.push({ kind: 'stomp', pass: true, R: Math.round(w.R), x0: Math.round(w.x0),
+              dx: Math.round(dxp), z: +target.z.toFixed(1), t: +g.time.toFixed(2) });
+            if (this.waveLog.length > 40) this.waveLog.shift();
+          }
+        }
+      }
+      if (!w.hit && target && target.z <= 40) {
+        const dx = Math.abs(target.x - w.x0);
+        if (dx >= w.R - w.band && dx <= w.R + w.band) {
+          w.hit = true;
+          if (this.waveLog) {
+            this.waveLog.push({ kind: 'stomp', R: Math.round(w.R), x0: Math.round(w.x0), dx: Math.round(dx),
+              dy: Math.round(Math.abs(target.y - w.y0)), z: +target.z.toFixed(1), hit: true, t: +g.time.toFixed(2) });
+            if (this.waveLog.length > 40) this.waveLog.shift();
+          }
+          g.damageHero(w.dmg, w.x0 + (target.x >= w.x0 ? 1 : -1) * w.R);
+        }
+      }
+      if (w.t >= w.life) {
+        this.wave = null;
+        if (s) s.visible = false;
+        if (this.waveLog) {
+          this.waveLog.push({ kind: 'stomp', end: true, R: Math.round(w.reach),
+            hitDone: !!w.hit,
+            t: +g.time.toFixed(2) });
+          if (this.waveLog.length > 40) this.waveLog.shift();
+        }
+        const gl = this._glowArt();
+        const gtex = G.Assets.tex ? G.Assets.tex.uiStompGlow : null;
+        if (gtex) {
+          gl.texture = gtex;
+          gl.x = w.x0; gl.y = w.y0 + 8;
+          gl.width = 1280; gl.height = 1280 * 0.10;
+          gl.alpha = 0.85; gl.visible = true;
+          this.glowT = 0.7;
+        }
+      }
+    }
+
     _strike(target) {
       const kind = this.kind;
+      if (this.cueArt) this.cueArt.visible = false;
       /* 4스테이지 전용 패턴은 예고 도중 각자 시각에 이미 터졌다 — 마지막 순간에 한 번 더 때리지 않는다 */
       if (kind === 'rift' || kind === 'seal' || kind === 'lane') return;
+      /* 발구르기 — 내리찍는 순간부터 지진파가 퍼진다(판정은 _updateWave 가 프레임마다 본다) */
+      if (kind === 'stomp') { this._startWave(target); return; }
       const q0 = this.teleTarget || { x: this.teleX, y: this.y, r: this.cfg.radius };
       const dist = Boss.insideEllipse(target.x, target.y, q0.x, q0.y, this.cfg.radius) ? 0 : 1e9;
       const airborne = target.z > 40;

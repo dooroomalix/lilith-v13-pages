@@ -7,6 +7,8 @@
     slam: { move: '어둠의 균열', en: 'DARK SLAM' },
     multi: { move: '삼중 그림자 파동', en: 'SHADOW WAVE' },
     perfect: { move: '암흑의 심판', en: 'DARK JUDGEMENT' },
+    /* Step 30 — 발구르기 지진파 */
+    stomp: { move: '황동 발구르기', en: 'BRASS STOMP' },
     /* Step 18 — 4스테이지(성문 최심부) 전용 : 배너도 자줏빛 대신 심연빛으로 */
     rift: { move: '심연 균열', en: 'ABYSSAL RIFT', tone: 'abyss' },
     seal: { move: '연쇄 봉인 파동', en: 'SEAL CASCADE', tone: 'abyss' },
@@ -2773,6 +2775,7 @@
         return out;
       }
       if (kind === 'line') return out;                 // 직선은 _aiLine 이 따로 본다
+      if (kind === 'stomp') return out;                // Step 30 — 지진파는 _autoAvoid 가 점프로 따로 본다
       const q = b.teleTarget || { x: b.teleX, y: b.y };
       out.push({ x: q.x, y: q.y, r: b.cfg.radius, t: left, shape: 'ellipse' });
       if (kind === 'combo') {
@@ -2855,6 +2858,19 @@
       if (b.state !== 'windup' || !b.cfg || b.kind === 'summon') return;
       if (h.state === 'dodge') { this.avoiding = true; return; }
       const A = G.AUTO;
+      /* Step 30 — 발구르기 지진파: 파도 앞머리가 내 x 에 닿는 시각에 맞춰 점프한다.
+         깊이·가로 이동으로는 피할 수 없고(바닥 전체), 공중(z>40)이면 넘어간다. */
+      if (b.kind === 'stomp' && (b.state === 'windup' || b.wave)) {
+        const speed = (b.cfg && b.cfg.speed) || (b.wave && b.wave.speed) || 1500;
+        let tHit;
+        if (b.wave) tHit = Math.max(0, (Math.abs(h.x - b.wave.x0) - b.wave.band) / b.wave.speed);
+        else tHit = Math.max(0, b.cfg.tele - b.stateT) + Math.max(0, Math.abs(h.x - b.x) - 40) / speed;
+        if (tHit <= 0.46 && h.z <= 0 && h.state !== 'cast') {
+          if (h.jump()) { this.avoiding = true; return; }
+        }
+        this.avoiding = true;
+        return;
+      }
       const zones = this._aiZones(b);
       const line = this._aiLine(b, h);
       if (!zones.length && !(line && line.inRay)) return;

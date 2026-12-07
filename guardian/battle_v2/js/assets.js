@@ -67,6 +67,10 @@
     /* Step 29 — 점프로 피하는 패턴 안내(위 화살표·장화) · 보스 피격 잔상(황동 띠) */
     uiCueJump: 'assets/ui/jump_cue.webp',                     // 심연 균열·봉인 파동·봉인 사선 — 점프 입력 타이밍
     uiBossTrail: 'assets/ui/boss-damage-trail.webp',          // 보스 바에서 방금 잃은 체력 자리에 남는 황동 띠
+    /* Step 30 — 발구르기(지진파): 발밑 예고 표식 · 좌우로 퍼지는 파도 · 바닥 잔광 */
+    uiStompCue: 'assets/ui/stomp_cue.webp',                   // 보스 발밑 — 내려찍는 장화와 아래 화살
+    uiStompWave: 'assets/ui/stomp_shockwave.webp',            // 좌우로 퍼지는 황동 지진파 (가운데가 낮고 양 끝이 솟는다)
+    uiStompGlow: 'assets/ui/stomp_afterglow.webp',            // 파도가 지나간 바닥에 남는 잔광
   };
 
   // 첫 화면에 바로 필요한 것만 먼저 받는다 (대기·걷기·달리기·1타·리아)

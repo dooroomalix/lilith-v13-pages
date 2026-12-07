@@ -1661,7 +1661,21 @@
        (회피 표식이 떠 있는 반격 창(perfectWindow) 중에는 회피 표식이 우선이다) */
     _jumpCueWindow(game) {
       const b = game && game.boss;
-      if (!b || !b.alive || b.state !== 'windup') return null;
+      if (!b || !b.alive) return null;
+      const k = game.kael;
+      /* Step 30 — 발구르기 지진파: 예고 중에는 "남은 예고 + 내 자리까지 걸리는 시간",
+         파도가 나간 뒤에는 "내 x에 닿기까지 남은 시간"을 본다. 이미 공중이면 띄우지 않는다. */
+      if (b.kind === 'stomp' && (b.state === 'windup' || b.wave)) {
+        if (k && k.z > 40) return null;
+        const speed = (b.cfg && b.cfg.speed) || 1500;
+        const hx = k ? k.x : b.x;
+        let left;
+        if (b.wave) left = Math.max(0, (Math.abs(hx - b.wave.x0) - b.wave.band) / b.wave.speed);
+        else left = Math.max(0, b.cfg.tele - b.stateT) + Math.max(0, Math.abs(hx - b.x) - 40) / speed;
+        if (!(left <= 0.62)) return null;
+        return { left: +left.toFixed(3), kind: 'stomp' };
+      }
+      if (b.state !== 'windup') return null;
       if (b.kind !== 'rift' && b.kind !== 'seal' && b.kind !== 'lane') return null;
       const qs = b.teleTargets || [];
       let left = Infinity;
