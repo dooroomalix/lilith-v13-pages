@@ -93,6 +93,25 @@
   };
   const lim = (v, k) => (v < LIMIT[k][0] ? LIMIT[k][0] : v > LIMIT[k][1] ? LIMIT[k][1] : v);
 
+  /* Step 31 — 키프레임 트랙.
+     콤보는 "몇 px 움직였나"보다 "언제 빨라지고 언제 멈추나"가 손맛을 만든다.
+     [진행도, 값] 목록을 잇고, 구간마다 가속(ACC)·감속(DEC)·완만(SM)을 고른다.
+     첫 키 앞과 마지막 키 뒤는 그 값으로 고정한다(포즈가 끝에서 튀지 않게). */
+  function track(q, keys, ease) {
+    if (q <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) {
+      if (q <= keys[i][0]) {
+        const a = keys[i - 1][0], b = keys[i][0];
+        const t = b > a ? (q - a) / (b - a) : 1;
+        return lerp(keys[i - 1][1], keys[i][1], ease ? ease(t, i) : t);
+      }
+    }
+    return keys[keys.length - 1][1];
+  }
+  const ACC = (t) => t * t;                              // 가속 — 타격 직전이 가장 빠르다
+  const DEC = (t) => 1 - (1 - t) * (1 - t);              // 감속 — 팔로우 스루가 잦아든다
+  const SM = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
   function pose(state, t, p, cfg) {
     const o = P0();
     const K = cfg || {};
@@ -149,76 +168,227 @@
         o.rootY = 6 * (1 - q);
         break;
       }
-      case 'atk1':
-      case 'atk2':
-      case 'atk3': {
-        const heavy = state === 'atk3';
-        const wind = heavy ? 0.34 : 0.26;
+      /* ---------------- Step 31 · 3연타는 서로 다른 동작이다 ----------------
+         1타 횡베기   : 뒤로 눕혀 크게 빼 두었다가(준비) 앞발을 딛고 수평으로 긋는다.
+                         임팩트는 hit 0.095/0.27 ≈ 0.35 — 그 순간 각속도가 가장 빠르다.
+         2타 올려베기 : 1타가 끝난 자리(검은 몸 앞 아래)에서 그대로 이어, 무게중심을
+                         낮추며(스쿼시) 아래에서 위로 퍼올리는 역수. 임팩트 ≈ 0.38.
+         3타 내려찍기 : 힘을 모아 웅크린 뒤(0.26) 몸이 떠오르고(0.42 정점) 전신을 실어
+                         내려찍는다. 임팩트 ≈ 0.53, 뒤이어 착지 스쿼시(0.66).
+         주무기(mainArm) 팔이 검을 들고, 반대팔은 무게중심을 잡는 쪽으로 따라간다. */
+      case 'atk1': {
         const q = clamp(p, 0, 1);
-        // 준비(뒤로) → 휘두름(앞으로) → 정리. 어깨·팔꿈치·손목이 시간차로 따라온다.
-        let swing;
-        if (q < wind) swing = -easeOut(q / wind);
-        else if (q < wind + 0.22) swing = lerp(-1, 1.15, easeIn((q - wind) / 0.22));
-        else swing = lerp(1.15, 0, easeOut((q - wind - 0.22) / (1 - wind - 0.22)));
-        const dir = state === 'atk2' ? -1 : 1;
         const main = K.mainArm === 'near' ? 'Near' : 'Far';
         const off = main === 'Near' ? 'Far' : 'Near';
-        // 큰 회전은 상완이 맡고, 쇄골은 조금만(어깨가 으쓱), 팔꿈치는 뒤로 접힌다
-        const armMax = heavy ? 1.30 : 1.10;
-        o['sh' + main] = lim(swing * armMax * dir, 'sh');
-        o['el' + main] = lim((heavy ? 0.55 : 0.65) - Math.max(0, swing) * 0.25, 'el');
-        o['wr' + main] = lim(swing * 0.30 * dir, 'wr');
-        o['sh' + off] = lim(-swing * 0.28, 'sh');
-        o['el' + off] = 0.22;
-        o['wr' + off] = -swing * 0.10;
-        o.torso.rot = lim(swing * (heavy ? 0.22 : 0.16) * dir, 'torso');
-        o.head.rot = swing * 0.08;
-        o.hipNear = swing * 0.13;
-        o.hipFar = -swing * 0.09;
-        o.kneeNear = Math.max(0, swing) * 0.16;
-        o.rootX = swing * (heavy ? 6 : 3.5);
-        o.rootY = heavy ? Math.abs(Math.sin(q * Math.PI)) * -3 : 0;
-        if (heavy && q > wind) { o.torso.sy = 1 - 0.04 * Math.sin((q - wind) * 6); }
+        const E = (t, i) => (i === 3 ? ACC(t) : i === 4 ? DEC(t) : SM(t));
+        // 어깨(검을 든 팔): 준비는 뒤(+), 타격은 앞(-). 앞(+)은 등 뒤·위, 뒤(-)는 몸 앞·아래.
+        o['sh' + main] = lim(track(q, [[0, 0], [0.20, 0.98], [0.30, -0.30], [0.38, -1.32],
+          [0.58, -0.60], [0.88, 0], [1, 0]], E), 'sh');
+        o['el' + main] = lim(track(q, [[0, 0.16], [0.20, 0.66], [0.30, 0.30], [0.38, 0.10],
+          [0.58, 0.26], [0.88, 0.10], [1, 0.10]], E), 'el');
+        o['wr' + main] = lim(track(q, [[0, 0], [0.20, 0.34], [0.30, 0.10], [0.38, -0.34],
+          [0.58, -0.12], [0.88, 0], [1, 0]], E), 'wr');
+        o['sh' + off] = lim(track(q, [[0, 0], [0.20, -0.32], [0.38, 0.36], [0.58, 0.16],
+          [0.88, 0], [1, 0]], E), 'sh');
+        o['el' + off] = lim(track(q, [[0, 0.12], [0.20, 0.26], [0.38, 0.34], [0.58, 0.24], [1, 0.12]], E), 'el');
+        o['wr' + off] = -track(q, [[0, 0], [0.38, 0.12], [0.88, 0], [1, 0]], E);
+        o.torso.rot = lim(track(q, [[0, 0], [0.20, -0.16], [0.30, -0.02], [0.38, 0.26],
+          [0.58, 0.14], [0.88, 0], [1, 0]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0], [0.20, 0.07], [0.38, -0.10], [0.58, -0.05],
+          [0.88, 0], [1, 0]], E), 'neck');
+        // 전진 스텝 — 준비에서 뒤로 실었다가 발을 딛고 앞으로 가속한다
+        o.rootX = track(q, [[0, 0], [0.20, -5], [0.30, 2], [0.38, 11], [0.58, 13], [0.88, 0], [1, 0]], E);
+        o.rootY = track(q, [[0, 0], [0.20, 2.5], [0.30, 1.5], [0.38, -1], [0.58, 0], [1, 0]], E);
+        o.rootRot = track(q, [[0, 0], [0.20, -0.03], [0.38, 0.05], [0.58, 0.02], [0.88, 0], [1, 0]], E);
+        o.torso.sy = track(q, [[0, 1], [0.20, 1.02], [0.38, 0.97], [0.58, 1.0], [1, 1]], E);
+        o.torso.sx = track(q, [[0, 1], [0.20, 0.99], [0.38, 1.03], [0.58, 1.0], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, 0], [0.20, -0.14], [0.38, -0.42], [0.58, -0.32],
+          [0.88, -0.06], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.06], [0.20, 0.36], [0.38, 0.26], [0.58, 0.32],
+          [0.88, 0.10], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0], [0.20, 0.18], [0.38, 0.30], [0.58, 0.18],
+          [0.88, 0], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.06], [0.20, 0.14], [0.38, 0.10], [0.58, 0.20],
+          [0.88, 0.08], [1, 0.06]], E), 'knee');
         break;
       }
+      case 'atk2': {
+        const q = clamp(p, 0, 1);
+        const main = K.mainArm === 'near' ? 'Near' : 'Far';
+        const off = main === 'Near' ? 'Far' : 'Near';
+        const E = (t, i) => (i === 4 ? ACC(t) : i === 5 ? DEC(t) : SM(t));
+        // 앞 아래(1타 끝자리)에서 시작 → 더 깊이 앉으며 검을 뒤로 감았다가 위로 퍼올린다
+        //  팔꿈치를 같이 접어야 검이 몸 앞에서 위로 선다(폄은 아래로 늘어뜨린다).
+        o['sh' + main] = lim(track(q, [[0, -0.55], [0.22, -0.95], [0.30, -0.30], [0.38, 0.25],
+          [0.56, 1.05], [0.78, 0.55], [1, 0]], E), 'sh');
+        o['el' + main] = lim(track(q, [[0, 0.30], [0.22, 0.55], [0.30, 0.55], [0.38, 0.75],
+          [0.56, 1.20], [0.78, 0.55], [1, 0.10]], E), 'el');
+        o['wr' + main] = lim(track(q, [[0, -0.12], [0.22, -0.38], [0.38, 0.10], [0.56, 0.30],
+          [0.78, 0.10], [1, 0]], E), 'wr');
+        o['sh' + off] = lim(track(q, [[0, 0.12], [0.22, 0.40], [0.42, -0.46], [0.56, -0.22],
+          [0.78, 0], [1, 0]], E), 'sh');
+        o['el' + off] = lim(track(q, [[0, 0.14], [0.22, 0.30], [0.42, 0.40], [0.56, 0.26], [1, 0.12]], E), 'el');
+        o['wr' + off] = track(q, [[0, 0], [0.42, -0.10], [1, 0]], E);
+        o.torso.rot = lim(track(q, [[0, -0.05], [0.22, 0.20], [0.32, 0.06], [0.42, -0.20],
+          [0.56, -0.12], [0.78, 0], [1, 0]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0], [0.22, 0.10], [0.42, -0.15], [0.56, -0.08], [1, 0]], E), 'neck');
+        o.rootX = track(q, [[0, 0], [0.22, -3], [0.34, 3], [0.42, 9], [0.58, 11], [0.86, 0], [1, 0]], E);
+        o.rootY = track(q, [[0, 0], [0.22, 7], [0.32, 5], [0.42, -3], [0.56, -5], [0.78, 0], [1, 0]], E);
+        o.rootRot = track(q, [[0, 0], [0.22, 0.02], [0.42, -0.04], [0.58, -0.02], [1, 0]], E);
+        // 스쿼시(앉았다가) → 스트레치(퍼올리며 일어선다)
+        o.torso.sy = track(q, [[0, 1], [0.22, 0.92], [0.42, 1.03], [0.56, 1.05], [0.78, 0.99], [1, 1]], E);
+        o.torso.sx = track(q, [[0, 1], [0.22, 1.05], [0.42, 0.98], [0.56, 0.97], [0.78, 1.0], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, -0.05], [0.22, -0.34], [0.42, 0.02], [0.58, 0.08],
+          [0.86, 0], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.10], [0.22, 0.88], [0.42, 0.16], [0.58, 0.08],
+          [0.86, 0.10], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0.02], [0.22, -0.18], [0.42, 0.12], [0.58, 0.18],
+          [0.86, 0], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.08], [0.22, 0.76], [0.42, 0.14], [0.58, 0.10],
+          [0.86, 0.08], [1, 0.06]], E), 'knee');
+        break;
+      }
+      case 'atk3': {
+        const q = clamp(p, 0, 1);
+        const main = K.mainArm === 'near' ? 'Near' : 'Far';
+        const off = main === 'Near' ? 'Far' : 'Near';
+        const E = (t, i) => (i === 5 ? ACC(t) : i === 6 ? DEC(t) : SM(t));
+        // (0.26) 힘 모으기 → (0.42) 도약 정점 → (0.56) 내려찍기 → (0.66) 착지 스쿼시
+        //  머리 위로 검을 세우려면 어깨뿐 아니라 팔꿈치도 접어야 한다(검끝이 위로 선다).
+        o['sh' + main] = lim(track(q, [[0, 0.20], [0.26, 1.10], [0.42, 1.30], [0.50, -0.30],
+          [0.56, -1.10], [0.72, -0.72], [1, 0]], E), 'sh');
+        o['el' + main] = lim(track(q, [[0, 0.45], [0.26, 1.15], [0.42, 1.30], [0.50, 0.30],
+          [0.56, 0.08], [0.66, 0.55], [0.72, 0.35], [1, 0.10]], E), 'el');
+        o['wr' + main] = lim(track(q, [[0, 0.10], [0.26, 0.30], [0.42, 0.34], [0.56, -0.30],
+          [0.72, -0.10], [1, 0]], E), 'wr');
+        o['sh' + off] = lim(track(q, [[0, 0.10], [0.26, 0.55], [0.42, 0.62], [0.56, -0.15],
+          [0.72, 0.10], [1, 0]], E), 'sh');
+        o['el' + off] = lim(track(q, [[0, 0.16], [0.26, 0.40], [0.42, 0.44], [0.56, 0.20], [1, 0.12]], E), 'el');
+        o.torso.rot = lim(track(q, [[0, -0.05], [0.26, -0.20], [0.42, -0.16], [0.50, 0.20],
+          [0.56, 0.36], [0.72, 0.24], [1, 0]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0], [0.26, 0.10], [0.42, 0.12], [0.56, -0.12],
+          [0.72, -0.05], [1, 0]], E), 'neck');
+        o.rootX = track(q, [[0, 0], [0.26, -4], [0.42, 6], [0.50, 14], [0.56, 18], [0.72, 16],
+          [0.90, 0], [1, 0]], E);
+        o.rootY = track(q, [[0, 0], [0.26, 10], [0.36, -16], [0.42, -30], [0.50, -12], [0.56, 6],
+          [0.72, 8], [0.90, 0], [1, 0]], E);
+        o.rootRot = track(q, [[0, 0], [0.26, 0.02], [0.42, -0.04], [0.56, 0.06], [0.72, 0.03], [1, 0]], E);
+        o.torso.sy = track(q, [[0, 1], [0.26, 0.90], [0.42, 1.07], [0.50, 1.03], [0.56, 0.98],
+          [0.66, 0.86], [0.72, 0.89], [0.90, 1], [1, 1]], E);
+        o.torso.sx = track(q, [[0, 1], [0.26, 1.04], [0.42, 0.97], [0.56, 1.01], [0.66, 1.12],
+          [0.72, 1.10], [0.90, 1], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, -0.06], [0.26, -0.30], [0.40, -0.62], [0.50, -0.30],
+          [0.56, 0.04], [0.66, -0.34], [0.80, -0.20], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.10], [0.26, 0.85], [0.40, 1.25], [0.50, 0.60],
+          [0.56, 0.10], [0.66, 0.80], [0.80, 0.24], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0], [0.26, -0.14], [0.40, -0.40], [0.50, -0.16],
+          [0.56, 0.10], [0.66, -0.26], [0.80, -0.12], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.06], [0.26, 0.62], [0.40, 1.00], [0.50, 0.42],
+          [0.56, 0.14], [0.66, 0.66], [0.80, 0.20], [1, 0.06]], E), 'knee');
+        break;
+      }
+      /* 공중 공격 — 지상 1타를 그대로 쓰지 않는다.
+         몸을 말아 검을 위로 감고(0.20) → 내리치며 다리를 뻗는다(0.36 임팩트) →
+         착지 전 자세로 풀린다. 체공 중이라 다리는 접힌 채 시작한다. */
+      case 'airAtk': {
+        const q = clamp(p, 0, 1);
+        const main = K.mainArm === 'near' ? 'Near' : 'Far';
+        const off = main === 'Near' ? 'Far' : 'Near';
+        const E = (t, i) => (i === 4 ? ACC(t) : i === 5 ? DEC(t) : SM(t));
+        o['sh' + main] = lim(track(q, [[0, 0.85], [0.20, 1.15], [0.30, 0.20], [0.36, -1.10],
+          [0.52, -0.85], [0.75, -0.45], [1, -0.25]], E), 'sh');
+        o['el' + main] = lim(track(q, [[0, 0.55], [0.20, 0.40], [0.30, 0.14], [0.36, 0.06],
+          [0.52, 0.16], [1, 0.30]], E), 'el');
+        o['wr' + main] = lim(track(q, [[0, 0.12], [0.20, 0.20], [0.36, -0.30], [0.52, -0.15], [1, 0]], E), 'wr');
+        o['sh' + off] = lim(track(q, [[0, 0.35], [0.20, 0.45], [0.36, -0.20], [0.52, 0.05], [1, 0.10]], E), 'sh');
+        o['el' + off] = lim(track(q, [[0, 0.30], [0.20, 0.36], [0.36, 0.22], [1, 0.20]], E), 'el');
+        o.torso.rot = lim(track(q, [[0, 0.10], [0.20, 0.28], [0.30, 0.34], [0.36, 0.42],
+          [0.52, 0.30], [0.75, 0.16], [1, 0.10]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0.06], [0.20, 0.12], [0.36, -0.10], [1, 0]], E), 'neck');
+        o.rootY = track(q, [[0, -2], [0.20, -4], [0.36, 5], [0.52, 3], [1, 1]], E);
+        o.rootX = track(q, [[0, 0], [0.20, -2], [0.36, 6], [0.52, 7], [1, 0]], E);
+        o.rootRot = track(q, [[0, -0.05], [0.20, -0.02], [0.36, 0.12], [0.52, 0.08], [1, 0.02]], E);
+        o.torso.sy = track(q, [[0, 0.95], [0.20, 0.93], [0.30, 1.02], [0.36, 1.06],
+          [0.52, 1.00], [1, 0.98]], E);
+        o.torso.sx = track(q, [[0, 1.03], [0.20, 1.04], [0.36, 0.97], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, -0.50], [0.20, -0.70], [0.36, -0.10], [0.52, -0.20], [1, -0.35]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 1.05], [0.20, 1.30], [0.36, 0.20], [0.52, 0.45], [1, 0.75]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, -0.30], [0.20, -0.45], [0.36, 0.02], [0.52, -0.08], [1, -0.20]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.85], [0.20, 1.05], [0.36, 0.16], [0.52, 0.35], [1, 0.60]], E), 'knee');
+        break;
+      }
+      /* 스킬 — 힘을 모아(0.35) 뒤로 실었다가 시전 순간(0.58) 양팔을 내지르고 반동한다 */
       case 'cast': {
         const q = clamp(p, 0, 1);
-        const raise = Math.sin(clamp(q / 0.45, 0, 1) * Math.PI * 0.5);
-        const push = clamp((q - 0.45) / 0.3, 0, 1);
-        o.shNear = lim(-1.10 * raise + push * 1.45, 'sh');
-        o.shFar = lim(-0.90 * raise + push * 1.25, 'sh');
-        o.elNear = lim(0.45 * raise + push * 0.25, 'el');
-        o.elFar = 0.35 * raise;
-        o.wrNear = lim(-0.25 * raise + push * 0.30, 'wr');
-        o.torso.rot = lim(-0.10 * raise + push * 0.15, 'torso');
-        o.head.rot = -0.05 * raise;
-        o.rootY = -raise * 2;
-        o.torso.sy = 1 + 0.03 * raise;
+        const E = (t, i) => (i === 4 ? ACC(t) : i === 5 ? DEC(t) : SM(t));
+        o.shNear = lim(track(q, [[0, 0.05], [0.35, 0.45], [0.50, 0.35], [0.58, -1.20],
+          [0.72, -0.60], [1, 0]], E), 'sh');
+        o.shFar = lim(track(q, [[0, -0.05], [0.35, 0.25], [0.50, 0.20], [0.58, -1.05],
+          [0.72, -0.50], [1, 0]], E), 'sh');
+        o.elNear = lim(track(q, [[0, 0.15], [0.35, 0.55], [0.50, 0.60], [0.58, 0.12],
+          [0.72, 0.30], [1, 0.10]], E), 'el');
+        o.elFar = lim(track(q, [[0, 0.12], [0.35, 0.45], [0.58, 0.10], [0.72, 0.26], [1, 0.08]], E), 'el');
+        o.wrNear = lim(track(q, [[0, 0], [0.35, 0.25], [0.58, -0.30], [0.72, -0.10], [1, 0]], E), 'wr');
+        o.wrFar = track(q, [[0, 0], [0.35, 0.18], [0.58, -0.20], [1, 0]], E);
+        o.torso.rot = lim(track(q, [[0, 0], [0.35, -0.16], [0.50, -0.20], [0.58, 0.26],
+          [0.72, 0.10], [1, 0]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0], [0.35, -0.06], [0.58, 0.04], [0.72, 0.02], [1, 0]], E), 'neck');
+        o.rootX = track(q, [[0, 0], [0.35, -4], [0.58, 5], [0.75, 2], [1, 0]], E);
+        o.rootY = track(q, [[0, 0], [0.35, 3], [0.58, -3], [0.75, -1], [1, 0]], E);
+        o.torso.sy = track(q, [[0, 1], [0.35, 0.95], [0.58, 1.05], [0.75, 1.01], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, 0], [0.35, -0.20], [0.58, -0.30], [0.75, -0.12], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.06], [0.35, 0.42], [0.58, 0.32], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0], [0.35, -0.14], [0.58, -0.22], [0.75, -0.08], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.06], [0.35, 0.30], [0.58, 0.22], [1, 0.06]], E), 'knee');
         break;
       }
+      /* 궁극기 — 크게 모아 붙잡았다가(0.55) 터뜨리고, 남은 힘이 몸을 떨게 한다 */
       case 'ult': {
         const q = clamp(p, 0, 1);
-        const up = Math.sin(clamp(q / 0.5, 0, 1) * Math.PI * 0.5);
-        o.shNear = lim(-1.30 * up, 'sh'); o.shFar = lim(-1.15 * up, 'sh');
-        o.elNear = 0.22 * up; o.elFar = 0.18 * up;
-        o.wrNear = -0.35 * up; o.wrFar = -0.25 * up;
-        o.torso.rot = lim(-0.13 * up, 'torso');
-        o.head.rot = -0.18 * up;
-        o.rootY = -3 * up;
-        o.rootRot = -0.03 * up;
+        const E = (t, i) => (i === 4 ? ACC(t) : i === 5 ? DEC(t) : SM(t));
+        const trem = q > 0.62 ? Math.sin(t * 27) * 0.022 * clamp((q - 0.62) / 0.2, 0, 1) : 0;
+        o.shNear = lim(track(q, [[0, 0.10], [0.30, -0.60], [0.42, -1.25], [0.55, -1.30],
+          [0.62, -0.55], [0.80, -0.30], [1, 0]], E) + trem, 'sh');
+        o.shFar = lim(track(q, [[0, 0.05], [0.30, -0.45], [0.42, -1.10], [0.55, -1.15],
+          [0.62, -0.40], [0.80, -0.20], [1, 0]], E) - trem, 'sh');
+        o.elNear = lim(track(q, [[0, 0.20], [0.42, 0.30], [0.62, 0.55], [0.80, 0.25], [1, 0.10]], E), 'el');
+        o.elFar = lim(track(q, [[0, 0.16], [0.42, 0.24], [0.62, 0.45], [0.80, 0.20], [1, 0.08]], E), 'el');
+        o.wrNear = lim(track(q, [[0, 0], [0.42, -0.35], [0.62, 0.10], [1, 0]], E), 'wr');
+        o.wrFar = lim(track(q, [[0, 0], [0.42, -0.25], [0.62, 0.08], [1, 0]], E), 'wr');
+        o.torso.rot = lim(track(q, [[0, 0], [0.30, -0.14], [0.42, -0.22], [0.55, -0.24],
+          [0.62, 0.18], [0.80, 0.06], [1, 0]], E), 'torso');
+        o.head.rot = lim(track(q, [[0, 0], [0.42, -0.18], [0.62, 0.06], [0.80, 0.02], [1, 0]], E), 'neck');
+        o.rootY = track(q, [[0, 0], [0.42, -4], [0.62, -2], [0.80, 0], [1, 0]], E);
+        o.rootRot = track(q, [[0, 0], [0.42, -0.03], [0.62, 0.02], [1, 0]], E);
+        o.rootX = track(q, [[0, 0], [0.42, -3], [0.62, 4], [1, 0]], E);
+        o.torso.sy = track(q, [[0, 1], [0.42, 1.04], [0.62, 1.06], [0.80, 1.01], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, 0], [0.42, -0.10], [0.62, -0.22], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.06], [0.42, 0.10], [0.62, 0.30], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0], [0.42, -0.06], [0.62, -0.16], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.06], [0.42, 0.08], [0.62, 0.22], [1, 0.06]], E), 'knee');
         break;
       }
+      /* 회피 — 상체를 낮춰 미끄러지듯 대시한다. 밀어내는 순간(0.12) 가장 낮고,
+         지나가는 동안(0.45) 다리가 갈라진 낮은 자세, 끝에서 일어나며 정리한다.
+         이동 경로의 잔상은 actors.js 가 이 포즈를 그 순간 그대로 떠서 남긴다. */
       case 'dodge': {
         const q = clamp(p, 0, 1);
-        o.torso.rot = 0.45 * Math.sin(q * Math.PI);
-        o.rootRot = -0.28 * Math.sin(q * Math.PI);
-        o.hipNear = -0.5 * Math.sin(q * Math.PI);
-        o.kneeNear = 0.9 * Math.sin(q * Math.PI);
-        o.hipFar = -0.35 * Math.sin(q * Math.PI);
-        o.kneeFar = 0.7 * Math.sin(q * Math.PI);
-        o.shNear = 0.6 * Math.sin(q * Math.PI);
-        o.shFar = -0.5 * Math.sin(q * Math.PI);
-        o.rootY = -4 * Math.sin(q * Math.PI);
+        const E = (t, i) => (i === 2 ? ACC(t) : i === 4 ? DEC(t) : SM(t));
+        o.torso.rot = lim(track(q, [[0, 0.04], [0.12, 0.20], [0.45, 0.30], [0.70, 0.16], [1, 0.02]], E), 'torso');
+        o.rootRot = -track(q, [[0, 0], [0.12, 0.14], [0.45, 0.20], [0.70, 0.10], [1, 0]], E);
+        o.rootY = track(q, [[0, 0], [0.12, 4], [0.45, 3], [0.70, 1], [1, 0]], E);
+        o.rootX = track(q, [[0, 0], [0.12, -3], [0.35, 2], [0.60, 6], [1, 0]], E);
+        o.torso.sy = track(q, [[0, 1], [0.10, 0.90], [0.35, 0.97], [0.70, 1.0], [1, 1]], E);
+        o.torso.sx = track(q, [[0, 1], [0.10, 1.07], [0.35, 1.01], [1, 1]], E);
+        o.hipNear = lim(track(q, [[0, -0.12], [0.12, -0.52], [0.45, -0.46], [0.70, -0.20], [1, 0]], E), 'hip');
+        o.kneeNear = lim(track(q, [[0, 0.34], [0.12, 0.86], [0.45, 0.60], [0.70, 0.30], [1, 0.06]], E), 'knee');
+        o.hipFar = lim(track(q, [[0, 0.10], [0.12, 0.42], [0.45, 0.52], [0.70, 0.20], [1, 0]], E), 'hip');
+        o.kneeFar = lim(track(q, [[0, 0.12], [0.12, 0.14], [0.45, 0.10], [0.70, 0.16], [1, 0.06]], E), 'knee');
+        o.shNear = lim(track(q, [[0, 0.20], [0.12, 0.62], [0.45, 0.55], [0.70, 0.25], [1, 0]], E), 'sh');
+        o.shFar = lim(track(q, [[0, -0.10], [0.12, -0.45], [0.45, -0.40], [0.70, -0.15], [1, 0]], E), 'sh');
+        o.elNear = lim(track(q, [[0, 0.15], [0.12, 0.35], [0.45, 0.40], [1, 0.10]], E), 'el');
+        o.elFar = lim(track(q, [[0, 0.12], [0.12, 0.28], [0.45, 0.32], [1, 0.08]], E), 'el');
+        o.head.rot = lim(track(q, [[0, 0.02], [0.12, 0.14], [0.45, 0.10], [1, 0]], E), 'neck');
         break;
       }
       case 'hurt': {
@@ -385,6 +555,7 @@
         uvs: this.uvs,
         indices: new Uint32Array(def.indices),
       });
+      this.indices = def.indices;          // Step 31: 잔상(고스트 메쉬) 복제용
       this.geo = geo;
       this.mesh = new PIXI.Mesh({ geometry: geo, texture: def.bodyTex || PIXI.Texture.WHITE });
       this.mesh.texture = def.bodyTex;
@@ -505,7 +676,9 @@
       this.body.x = (pd.rootX - 3.5 * stepTurn) * dirNow;
       this.body.y = pd.rootY + 2.2 * stepTurn;
       this.body.rotation = pd.rootRot * dirNow;
-      this.body.scale.set(this.scale * dirNow, this.scale * pd.torso.sy);
+      // Step 31: 스쿼시/스트레치를 가슴이 아니라 몸 전체에 건다(torso.sx·sy).
+      //  sx 는 좌우로 퍼지고 sy 는 눌리는 부피 보존 — 착지·도약의 무게가 읽힌다.
+      this.body.scale.set(this.scale * dirNow * (pd.torso.sx || 1), this.scale * pd.torso.sy);
 
       // 무기 — 손 소켓의 월드 변환을 그대로 따른다
       if (this.weapon) {
@@ -647,6 +820,40 @@
 
     hitFlash(color) { this.flash = 1; this.flashColor = color || 0xffb3b3; }
 
+    /* ---------------- Step 31 — 잔상(고스트) ----------------
+       회피·스킬 순간의 몸을 그대로 복제해 남긴다. 지금 변형된 정점을 복사해
+       같은 그림으로 메쉬를 하나 더 만들기 때문에, 원본이 움직여도
+       떠 둔 자리에는 그 순간의 실루엣이 그대로 남는다(파츠 복제·렌더텍스처 불필요).
+       씹힌 몸을 fx 레이어에 넣고 위치·회전·크기를 body 에 맞춰 준다. */
+    ghost(tint) {
+      if (!this.mesh || !this.indices) return null;
+      let geo;
+      try {
+        geo = new PIXI.MeshGeometry({
+          positions: this.pos.slice(),
+          uvs: this.uvs,
+          indices: new Uint32Array(this.indices),
+        });
+      } catch (e) { return null; }
+      const mesh = new PIXI.Mesh({ geometry: geo, texture: this.mesh.texture });
+      mesh.tint = tint == null ? 0x9fd6ff : tint;
+      const c = new PIXI.Container();
+      c.addChild(mesh);
+      if (this.weapon && this.weapon.texture) {
+        const w = new PIXI.Sprite(this.weapon.texture);
+        w.anchor.set(this.weapon.anchor.x, this.weapon.anchor.y);
+        w.tint = mesh.tint;
+        w.x = this.weapon.x; w.y = this.weapon.y; w.rotation = this.weapon.rotation;
+        c.addChild(w);
+      }
+      c.bodyX = this.body.x;
+      c.bodyY = this.body.y;
+      c.bodyRot = this.body.rotation;
+      c.bodySX = this.body.scale.x;
+      c.bodySY = this.body.scale.y;
+      return c;
+    }
+
     /* 검증용 */
     debug() {
       const out = { state: this.state, yaw: +this.yaw.toFixed(3), turnT: +this.turnT.toFixed(3),
@@ -696,8 +903,21 @@
       for (let v = 0; v < this.vertCount; v++) {
         moved = Math.max(moved, Math.hypot(this.pos[v * 2] - this.rest[v * 2], this.pos[v * 2 + 1] - this.rest[v * 2 + 1]));
       }
-      out.body = { sx: +this.body.scale.x.toFixed(4), sy: +this.body.scale.y.toFixed(4),
+      out.body = { x: +this.body.x.toFixed(2), sx: +this.body.scale.x.toFixed(4), sy: +this.body.scale.y.toFixed(4),
         rot: +this.body.rotation.toFixed(4), y: +this.body.y.toFixed(2) };
+      // Step 31 — 검증이 포즈 값 자체를 읽는다(1·2·3타가 서로 다른 동작인지 정량 비교용)
+      const pd = this.poseData || {};
+      out.pose = { rootX: +(pd.rootX || 0).toFixed(2), rootY: +(pd.rootY || 0).toFixed(2),
+        rootRot: +(pd.rootRot || 0).toFixed(4), shNear: +(pd.shNear || 0).toFixed(3),
+        shFar: +(pd.shFar || 0).toFixed(3), elNear: +(pd.elNear || 0).toFixed(3), elFar: +(pd.elFar || 0).toFixed(3),
+        wrNear: +(pd.wrNear || 0).toFixed(3), wrFar: +(pd.wrFar || 0).toFixed(3),
+        hipNear: +(pd.hipNear || 0).toFixed(3), kneeNear: +(pd.kneeNear || 0).toFixed(3),
+        hipFar: +(pd.hipFar || 0).toFixed(3), kneeFar: +(pd.kneeFar || 0).toFixed(3),
+        torsoRot: +((pd.torso && pd.torso.rot) || 0).toFixed(3), sy: +((pd.torso && pd.torso.sy) || 1).toFixed(3),
+        sx: +((pd.torso && pd.torso.sx) || 1).toFixed(3), head: +((pd.head && pd.head.rot) || 0).toFixed(3) };
+      const hf = this.boneByName['hand_far'], hn = this.boneByName['hand_near'];
+      out.hands = { near: hn ? [+hn.wx.toFixed(1), +hn.wy.toFixed(1)] : null,
+        far: hf ? [+hf.wx.toFixed(1), +hf.wy.toFixed(1)] : null };
       out.maxStretch = +maxStretch.toFixed(3);
       out.worstEdge = worst;
       out.stretchP95 = pct(0.95);

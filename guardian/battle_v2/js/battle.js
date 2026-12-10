@@ -883,41 +883,47 @@
       const cx = hero.x + 78 * hero.facing;
       const cy = hero.centerY;
       const heavy = idx === 2;
-      const air = hero.z > 40;                      // 공중 공격은 내려찍는 무게로 따로 튜닝
+      const air = hero.z > 40 || hero.atkAir;      // 공중 공격은 내려찍는 무게로 따로 튜닝
       const F = air ? G.FEEL.air : (G.FEEL.combo[idx] || G.FEEL.combo[0]);
       const f = hero.facing || 1;
       const COL = (hero.char && hero.char.colors) || null;
+      /* Step 31 — 타별 검기 궤도(1타 수평 · 2타 올려 · 3타 수직 · 공중 내려) */
+      const ARC = (G.SLASH_ARC && (air ? G.SLASH_ARC.air : G.SLASH_ARC.combo[idx])) || null;
+      const arcAng = ARC ? ARC.ang : cfg.ang;
+      const arcSpread = ARC ? ARC.spread : cfg.spread;
+      const arcR = ARC ? ARC.radius : (heavy ? 206 : 162);
+      const arcW = ARC ? ARC.width : (heavy ? 27 : 20);
       // 검궤적: 바깥 잔광 + 금테 + 백색 코어. 색은 캐릭터(검기 색)를 따른다 (Step 7)
       this.fx.slash(cx, cy, {
-        radius: heavy ? 206 : 162, spread: cfg.spread * 0.95, angle: cfg.ang,
-        width: heavy ? 27 : 20,
+        radius: arcR, spread: arcSpread * 0.95, angle: arcAng,
+        width: arcW,
         color: cfg.c1 != null ? cfg.c1 : (COL ? (heavy ? COL.slash : COL.slash2) : (heavy ? 0x2f6bff : 0x3f7dff)),
         color2: cfg.c2 != null ? cfg.c2 : (COL ? COL.slash2 : (heavy ? 0x9fd6ff : 0x8fd0ff)),
         edge: cfg.edge != null ? cfg.edge : (COL ? COL.edge : (heavy ? 0xffd166 : 0xbfe4ff)),
-        dur: heavy ? 0.26 : 0.19, scale: 1.0, flip: f < 0,
+        dur: ARC ? ARC.dur : (heavy ? 0.26 : 0.19), scale: 1.0, flip: f < 0,
       });
       this.fx.slash(cx + 10 * f, cy - 4, {
-        radius: heavy ? 156 : 126, spread: cfg.spread * 0.72, angle: cfg.ang - 0.07, width: 8,
+        radius: arcR * 0.76, spread: arcSpread * 0.72, angle: arcAng - 0.07, width: 8,
         color: 0xffffff, color2: 0xffffff, dur: 0.13, scale: 1.0, flip: f < 0,
       });
-      this.fx.trail(hero, cfg, idx);
+      this.fx.trail(hero, Object.assign({}, cfg, { ang: arcAng, spread: arcSpread, arc: ARC }), idx);
       // 타격 지점 섬광 (별 + 방사 버스트 + 스파크)
       const hx = cx + (reachDist - 20) * f;
       /* Step 10-2 — 공격 활성 프레임의 짧은 타점 범위 잔상 (검기 궤적과 같은 방향) */
       this._markStrike(hero, cfg, f, cfg.reach + 40, cfg.c1 != null ? cfg.c1 : 0x9fd6ff);
       /* Step 10-5 — 방향성 검기 파편: 벨어낸 방향으로 짧게 뻗는 잔광이 속도를 만든다 */
-      const sang = f >= 0 ? cfg.ang : Math.PI - cfg.ang;
+      const sang = f >= 0 ? arcAng : Math.PI - arcAng;
       this.fx.slashStreaks(hx, cy, sang, heavy ? 10 : 5, heavy ? 1.35 : 1.0,
         heavy ? 0xffe6b0 : 0xcfe9ff, heavy ? 1.25 : 1.0);
       this.fx.burst(hx, cy, {
         color: 0x9fd6ff, core: 0xffffff, rays: heavy ? 22 : 16, length: heavy ? 210 : 155,
-        width: heavy ? 9 : 7, dur: 0.19, angle: cfg.ang * 0.3,
+        width: heavy ? 9 : 7, dur: 0.19, angle: arcAng * 0.3,
       });
-      this.fx.sparkBurst(hx, cy, heavy ? 0xffe0a0 : 0xbfe4ff, heavy ? 18 : 10, heavy ? 560 : 390, cfg.ang,
+      this.fx.sparkBurst(hx, cy, heavy ? 0xffe0a0 : 0xbfe4ff, heavy ? 18 : 10, heavy ? 560 : 390, arcAng,
         { tex: 'spark', spread: 0.9, speed: heavy ? 1.15 : 1.0 });
       if (heavy) {
         this.fx.shockRing(hero.x + 150 * f, hero.y - 8, 0x9fd6ff, 410, 0.6);
-        this.fx.sparkBurst(hx, cy, 0xffd79a, 30, 620, cfg.ang, { tex: 'spark', spread: 1.4 });
+        this.fx.sparkBurst(hx, cy, 0xffd79a, 30, 620, arcAng, { tex: 'spark', spread: 1.4 });
         this.fx.groundBurst(hero.x + 170 * f, hero.y);
       }
 
@@ -2683,6 +2689,8 @@
         this.kael.dodgeYDir = Math.sign(this.kael.vy || 0);
         this.kael.dodgeFrom = this.kael.x;
         this.kael.dodgeDist = 150;
+        this.kael.dashing = true;
+        this.kael._ghostIdx = 0;
         this.kael.invuln = 0.36;
         this.kael.obj.alpha = 1;
       } else {
@@ -2703,7 +2711,8 @@
       this.fx.sparkBurst(this.kael.x - 20, this.kael.centerY, 0x9fd6ff, 10, 240, Math.PI);
       this.fx.ring(this.kael.x, this.kael.y - 6, 0x9fd6ff, 90, 0.35, 3, 0.4);
       this.fx.speedLines(this.kael.x + 30, this.kael.centerY, 1, 5, 1.0);
-      this.fx.afterimage(this.kael, 0.55);
+      if (this.kael.rig) this.kael.ghost(0x7cc4ff, 0.38, 0.30);
+      else this.fx.spriteAfterimage(this.kael, 0.55);
     }
 
     _bossWindow() {

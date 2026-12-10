@@ -531,6 +531,7 @@
         return {
           assets: {
             hp: !!tex.uiHpFrame, boss: !!tex.uiBossEmpty, bossFill: !!tex.uiBossFill, bossSlash: !!tex.uiBossSlash,
+            bossStaged: [!!tex.uiBossEmpty1, !!tex.uiBossEmpty2, !!tex.uiBossEmpty3],
             skillReady: !!tex.uiSkillReady, skillCool: !!tex.uiSkillCool,
             window: !!(tex.uiRewardWinClaim || tex.uiRewardWindow), slot: !!tex.uiRewardSlot, coin: !!tex.uiRewardCoin,
             claim: !!(tex.uiRewardClaim || tex.uiRewardWinClaim), claimed: !!(tex.uiRewardClaimed || tex.uiRewardWinClaimed),
@@ -541,6 +542,13 @@
           hp: { box: box(h.hpFrame), hole: h._hpHole ? h._hpHole() : null,
             track: h._hpTrack || null, fill: h._hpFill || null },
           boss: { crop: false, box: box(h.bossFrame), hole: h.bossUI ? h.bossUI.track : null,
+            staged: !!(h.bossUI && h.bossUI.staged), framePhase: h._framePhase || null,
+            frameTex: (h.bossFrame && h.bossFrame.texture === tex.uiBossEmpty1) ? 'P1'
+              : (h.bossFrame && h.bossFrame.texture === tex.uiBossEmpty2) ? 'P2'
+                : (h.bossFrame && h.bossFrame.texture === tex.uiBossEmpty3) ? 'P3'
+                  : (h.bossFrame && h.bossFrame.texture === tex.uiBossEmpty) ? 'single' : null,
+            badgeVisible: !!(h.bossPhaseText && h.bossPhaseText.visible),
+            fillSprite: h.bossFill ? { w: +h.bossFill.width.toFixed(1), h: +h.bossFill.height.toFixed(1) } : null,
             track: h._bossTrack || null, fill: h._bossFill || null, frame: h.bossUI || null,
             portrait: !!h.bossPortrait, aspect: +(h.bossAspect || 0).toFixed(4),
             ghost: h._bossGhostP === undefined ? null : +h._bossGhostP.toFixed(4),

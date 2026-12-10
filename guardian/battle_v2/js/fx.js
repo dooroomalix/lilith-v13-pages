@@ -15,6 +15,9 @@
     /* 지금 살아 있는 이펙트 개수 — 파티클 폭주 감시용 */
     get count() { return this.items.length; }
 
+    /* Step 31 — 지금 살아 있는 잔상(고스트) 개수 */
+    get ghosts() { return this.items.filter((it) => it.kind === 'ghost').length; }
+
     _note(kind) {
       this.emitted++;
       this.log.push(kind);
@@ -602,6 +605,41 @@
       this.items.push(item);
     }
 
+    /* ---------- 잔상 (Step 31) — 회피·스킬의 이동 경로에 남는 반투명 몸 ----------
+       actors.js 가 Rig.ghost() 로 그 순간의 변형 메쉬를 떠서 넘긴다.
+         x,y   : 월드 좌표(고스트 컨테이너를 놓을 자리)
+         life  : 사라지는 시간(초) · alpha: 시작 알파 · tint: 실루엣 색
+         drift : 남는 동안 미세하게 뒤로 밀리는 양(px) — 잔상이 제자리에 박혀 보이지 않게
+       검증용으로 count/목록을 돌려준다(잔상이 실제로 몇 개 생겼는지). */
+    afterimage(ghost, x, y, opts = {}) {
+      if (!ghost) return null;
+      const o = Object.assign({ life: 0.26, alpha: 0.42, drift: 6, squash: 1 }, opts);
+      ghost.x = x + ghost.bodyX;
+      ghost.y = y + ghost.bodyY;
+      ghost.rotation = ghost.bodyRot;
+      ghost.scale.set(ghost.bodySX, ghost.bodySY * o.squash);
+      ghost.alpha = o.alpha;
+      ghost.blendMode = 'add';
+      this.layer.addChild(ghost);
+      const item = {
+        obj: ghost, t: 0, kind: 'ghost',
+        update: (dt) => {
+          item.t += dt;
+          const p = item.t / o.life;
+          if (p >= 1) {
+            ghost.destroy({ children: true });
+            return false;
+          }
+          ghost.alpha = o.alpha * Math.pow(1 - p, 1.4);
+          ghost.x -= o.drift * dt;
+          return true;
+        },
+      };
+      this.items.push(item);
+      this._note('ghost');
+      return item;
+    }
+
     /* ---------- 검기 궤적 (블레이드 트레일) ---------- */
     trail(hero, cfg, idx = 0) {
       const dir = idx === 1 ? -1 : 1;
@@ -768,8 +806,10 @@
       }
     }
 
-    /* ---------- 회피 잔상 ---------- */
-    afterimage(unit, dur = 0.5, color = 0x7cc4ff) {
+    /* ---------- 회피 잔상 (한장 그림·SD 시트용) ----------
+       Step 31: 관절 리그 캐릭터는 ghostMesh() 가 관절 그대로의 고스트를 남긴다.
+       이 쪽은 리그가 없어 스프라이트로 그리는 캐릭터의 그림자 잔상이다. */
+    spriteAfterimage(unit, dur = 0.5, color = 0x7cc4ff) {
       const spawn = () => {
         const spr = (unit.sdSprite && unit.sdSprite.visible) ? unit.sdSprite : unit.sprite;
         if (!spr) return;

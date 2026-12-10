@@ -1,6 +1,7 @@
 /* hud.js : 모바일 가로 HUD — 애니 판타지 프레임 (초상화/HP·MP, 지역·타이머·미니맵, 스킬 버튼, AUTO)
- * Step 23 — 성문 석조·황동 톤 UI 자산 11종을 실제 HUD 에 물렸다.
- *   · 플레이어 체력바 틀(hp_bar_frame_b) · 보스 체력바 틀(boss_hp_bar_frame)
+ * Step 23 — 성문 석조·황동 톤 UI 자산을 실제 HUD 에 물렸다.
+ *   · 플레이어 체력바 틀(hp_bar_frame_b) · 보스 체력바는 Step 31 대에 단계별 빈 틀(boss_empty_1/2/3)로 간다
+ *     (통짜 틀 uiBossFrame 키는 쓰는 곳이 없어 Step 31 에서 걷어냈다)
  *   · 카엘 스킬 버튼(사용 가능/재사용 대기) · 자동전투 토글(켜짐/꺼짐)
  * Step 24 — 전투·이동 버튼 그림 10종(5쌍)을 물렸다.
  *   · 기본 공격(J)·점프(Space) — 실제 입력 동안 눌림 그림, 떼면 기본 그림
@@ -45,6 +46,12 @@
        세로에서는 월드 띠 아래 여백이 43px 뿐이라, 장식까지 있는 511px 높이 틀은 띠 아래끝(지면)에 걸친다.
        원본 2172×724 기준 크롭: 왼쪽 기둥 끝(320)부터 오른쪽 성벽 끝(2166), 위 테두리(300)~아래 테두리(470). */
     bossPortrait: { x0: 320, y0: 300, x1: 2166, y1: 470 },
+    /* Step 31 — 단계별 빈 틀(Ⅰ·Ⅱ·Ⅲ)은 공통 크롭(2142×462)으로 정규화해 두었다.
+       세 장의 게이지 홈이 같은 좌표(370..2005 × 199..339)라 단계가 바뀌면 그림만 갈아 끼우면 된다.
+       세로 화면은 성문 탑·깃발을 덜고 바 트랙만 남긴다. */
+    bossSrcStaged: { x0: 0, y0: 0, x1: 2142, y1: 462 },
+    bossTrackStaged: { x0: 370, y0: 199, x1: 2005, y1: 339 },
+    bossPortraitStaged: { x0: 352, y0: 186, x1: 2016, y1: 362 },
     skillArt: 88,           // 스킬 버튼 그림 지름 (버튼 반지름 41 × 2 + 테두리 여유)
     /* Step 24 — 전투·이동 버튼 그림 지름 (버튼 지름의 약 2.1배 — 금테가 링 밖으로 살짝 나온다) */
     attackArt: 126, jumpArt: 70, dodgeArt: 80, moveArt: 86,
@@ -629,14 +636,30 @@
       return lo + (hi - lo) * (0.5 + 0.5 * Math.sin(t * 4.2));
     }
 
-    _bossFrameTex(portrait) {
-      const tex = G.Assets.tex.uiBossEmpty;
+    /* Step 31 — 단계별 빈 틀. P1·P2·P3 에 맞는 그림을 고르고, 없으면 종전 단일 틀로 돌아간다. */
+    _stagedTex(phase) {
+      const t = G.Assets.tex || {};
+      const k = phase === 'P3' ? 'uiBossEmpty3' : (phase === 'P2' ? 'uiBossEmpty2' : 'uiBossEmpty1');
+      return t[k] || null;
+    }
+
+    _bossPhaseKey() {
+      const g = this.game;
+      return (g && g.boss && g.boss.phaseKey) ? g.boss.phaseKey : 'P1';
+    }
+
+    _bossFrameTex(portrait, phase) {
+      const phaseKey = phase || this._bossPhaseKey();
+      const staged = this._stagedTex(phaseKey);
+      const tex = staged || G.Assets.tex.uiBossEmpty;
       if (!tex || !tex.source) return tex;
-      const key = portrait ? '_bossTexCachedP' : '_bossTexCached';
+      /* 단계별 그림은 가로에서 크롭이 없다 — 텍스처를 그대로 쓴다(공통 크롭에 이미 맞춰 두었다). */
+      if (staged && !portrait) return tex;
+      const key = '_bossTexCached_' + (portrait ? 'P' : 'L') + (staged ? 'S' : 'O');
       if (this[key]) return this[key];
       const src = tex.source;
-      const k = src.width / 2172;                        // 배포용 WebP 는 절반 크기(1086)
-      const g = portrait ? UI.bossPortrait : UI.bossSrc;
+      const k = src.width / (staged ? 2142 : 2172);      // 배포용 WebP 는 절반 크기(1086 / 1071)
+      const g = staged ? UI.bossPortraitStaged : (portrait ? UI.bossPortrait : UI.bossSrc);
       const r = new PIXI.Rectangle(
         Math.round(g.x0 * k), Math.round(g.y0 * k),
         Math.round((g.x1 - g.x0) * k), Math.round((g.y1 - g.y0) * k));
@@ -646,16 +669,19 @@
 
     _layoutBossUI(portrait) {
       this.bossPortrait = !!portrait;
-      const gsrc = portrait ? UI.bossPortrait : UI.bossSrc;
+      const staged = !!this._stagedTex(this._bossPhaseKey());
+      const gsrc = staged ? (portrait ? UI.bossPortraitStaged : UI.bossSrcStaged)
+        : (portrait ? UI.bossPortrait : UI.bossSrc);
+      const tsrc = staged ? UI.bossTrackStaged : UI.bossTrack;
       const W = UI.bossFrameW;
-      const sw = gsrc.x1 - gsrc.x0;                      // 2142 (가로) · 1846 (세로)
-      const sh = gsrc.y1 - gsrc.y0;                      // 511 (가로) · 170 (세로)
+      const sw = gsrc.x1 - gsrc.x0;                      // 2142 (스텐서 가로) · 1846/1664 (세로)
+      const sh = gsrc.y1 - gsrc.y0;                      // 462 (스텐서 가로) · 170/188 (세로)
       const s = W / sw;
       const H = sh * s;
-      const tx = (UI.bossTrack.x0 - gsrc.x0) * s;
-      const tw = (UI.bossTrack.x1 - UI.bossTrack.x0) * s;
-      const ty = (UI.bossTrack.y0 - gsrc.y0) * s;
-      const th = (UI.bossTrack.y1 - UI.bossTrack.y0) * s;
+      const tx = (tsrc.x0 - gsrc.x0) * s;
+      const tw = (tsrc.x1 - tsrc.x0) * s;
+      const ty = (tsrc.y0 - gsrc.y0) * s;
+      const th = (tsrc.y1 - tsrc.y0) * s;
       const X = 640 - (tx + tw / 2);                     // 트랙 가운데 = 화면 가운데
       const Y = 0;
       const track = { x: X + tx, y: Y + ty, w: tw, h: th };
@@ -663,13 +689,14 @@
       /* Step 28 — 세로는 바 트랙만 남은 얇은 틀이라 이름·배지를 바 안쪽 한 줄에 넣는다.
          (지면과 겹치지 않게 띠 아래 여백에 완전히 내려놓았기 때문에 위쪽에 글자를 둘 자리가 없다) */
       this.bossUI = {
-        x: X, y: Y, w: W, h: H, track, portrait: !!portrait,
+        x: X, y: Y, w: W, h: H, track, portrait: !!portrait, staged, phase: this._bossPhaseKey(),
         name: portrait ? { x: track.x + 44, y: track.y + track.h / 2 } : { x: 640, y: track.y - 25 },
         badge: portrait ? { x: track.x + 5, y: track.y + (track.h - 16) / 2, w: 32, h: 16 }
           : { x: track.x + track.w - 46, y: track.y - 27, w: 52, h: 22 },
       };
       if (this.bossFrame) {
-        this.bossFrame.texture = this._bossFrameTex(portrait);
+        this._framePhase = this.bossUI.phase;
+        this.bossFrame.texture = this._bossFrameTex(portrait, this.bossUI.phase);
         this.bossFrame.width = W;
         this.bossFrame.height = H;
         this.bossFrame.position.set(X, Y);
@@ -693,6 +720,8 @@
           : { fontSize: 18, fill: 0xffe9a8, fontWeight: '900', letterSpacing: 1, stroke: { color: 0x2a0408, width: 4 } });
         this.bossPhaseText.x = this.bossUI.badge.x + this.bossUI.badge.w / 2;
         this.bossPhaseText.y = this.bossUI.badge.y + this.bossUI.badge.h / 2;
+        /* Step 31 — 가로에서는 깃발에 박힌 황동 숫자가 단계를 알려 주므로 글자 배지는 숨긴다(단계 점은 남긴다). */
+        this.bossPhaseText.visible = !(staged && !portrait);
       }
     }
 
@@ -1286,6 +1315,13 @@
         const B = this.bossUI || { track: { x: 330, y: 54, w: 418, h: 23 }, name: { x: 640, y: 29 }, badge: { x: 626, y: 26 } };
         const T = B.track;
         if (this.bossFrame) this.bossFrame.visible = true;
+        /* Step 31 — 단계가 바뀌면 빈 틀 그림만 갈아 끼운다(같은 게이지 홈 좌표). */
+        const phKeyNow = game.boss.phaseKey || 'P1';
+        if (this.bossFrame && this._framePhase !== phKeyNow) {
+          this._framePhase = phKeyNow;
+          this.bossFrame.texture = this._bossFrameTex(this.bossPortrait, phKeyNow);
+          if (this.bossUI) this.bossUI.phase = phKeyNow;
+        }
         // ① 안쪽을 살짝 어둡게 — 석조 틀 자체의 어두운 홈을 한 번 더 눌러 붉은 잔량이 뜨게 한다
         this.bossGhostG.roundRect(T.x, T.y, T.w, T.h, 3).fill({ color: 0x14060a, alpha: 0.55 });
         // ② 잔상(방금 잃은 체력) — 붉은 필 뒤에 살색으로 남는다
@@ -1303,7 +1339,7 @@
             this.bossFill.texture = new PIXI.Texture({ source: ft.source, frame: new PIXI.Rectangle(fx, fy, fw, fh) });
             this.bossFill.__cropped = true;
           }
-          const kx = T.w / fw;
+          const kx = Math.max(T.w / fw, (T.h * 0.92) / fh);   // Step 31 — 홈 높이에도 맞춘다(가로는 마스크가 자른다)
           this.bossFill.visible = true;
           this.bossFill.width = fw * kx;
           this.bossFill.height = fh * kx;
@@ -1352,6 +1388,7 @@
         const col = ph === 'P3' ? 0x8fe8ff : ph === 'P2' ? 0xff8a99 : 0xffe9a8;
         this.bossPhaseText.style.fill = col;
         this.bossPhaseText.alpha = 1;
+        const bdShow = !(B.staged && !B.portrait);      // Step 31 — 가로는 깃발 숫자가 단계를 알린다
         if (this._badgeKey !== ph) { this._badgeKey = ph; this._badgeT = 0.55; }
         if (this._badgeT > 0) this._badgeT = Math.max(0, this._badgeT - dt);
         const bs = 1 + 0.45 * (this._badgeT / 0.55);
@@ -1359,14 +1396,16 @@
         // 배지 판·단계 점은 보스 바를 그리는 이 그래픽에 함께 그림
         const bd = B.badge;
         const bw = bd.w || 52, bh = bd.h || 22;
-        this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).fill({ color: 0x140a06, alpha: 0.92 });
-        this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).stroke({ width: 1.6, color: col, alpha: 0.95 });
+        if (bdShow) {
+          this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).fill({ color: 0x140a06, alpha: 0.92 });
+          this.bossG.roundRect(bd.x, bd.y, bw, bh, bw > 40 ? 7 : 5).stroke({ width: 1.6, color: col, alpha: 0.95 });
+        }
         // 단계 점은 배지 왼쪽으로 — 세로는 바 안쪽 한 줄이라 자리가 없어 배지 색으로만 알린다
         if (!B.portrait) {
           const total = (game.boss.phases && game.boss.phases.length) || 2;
           const idx = game.boss.phaseIdx | 0;
           for (let i = 0; i < total; i++) {
-            const px2 = bd.x - 8 - i * 11;      // 단계 점은 배지 왼쪽으로 (바 오른 끝을 넘지 않게)
+            const px2 = bdShow ? bd.x - 8 - i * 11 : T.x + T.w - 10 - i * 11;      // 단계 점은 배지 왼쪽으로 (배지가 없으면 바 오른 끝)
             diamond(this.bossG, px2, bd.y + 11, 3.6, i <= idx ? col : 0x33455a, i <= idx ? 0.95 : 0.55);
           }
         }
@@ -1544,10 +1583,11 @@
       tr.visible = true;
       tr.width = T.w;
       tr.height = tex.source.height * k;
-      if (tr.height > T.h * 0.92) {           // 세로의 얇은 바 — 높이를 바 안쪽으로
-        tr.height = T.h * 0.92;
-        tr.width = tr.height * (tex.source.width / tex.source.height);
-      }
+      /* Step 31 — 단계별 틀은 게이지 홈이 140/462 로 두꺼워져, 그림 비율대로만 두면
+         잔상 띠가 바 높이의 43%밖에 안 됐다(묻혀 보인다). 트랙 높이의 60~85%로 맞춘다. */
+      const hMin = T.h * 0.60, hMax = T.h * 0.85;
+      if (tr.height < hMin) tr.height = hMin;
+      if (tr.height > hMax) tr.height = hMax;
       tr.position.set(T.x, T.y + (T.h - tr.height) / 2);
       const mx = T.x + T.w * p;
       const mw = T.w * lost;

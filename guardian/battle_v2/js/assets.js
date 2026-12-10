@@ -13,7 +13,6 @@
     /* Step 23 — 성문 석조·황동 톤 UI 자산 (원본 PNG 무수정, 배포용 WebP 사본)
        전부 RGBA 투명 배경이고 본체 알파는 255로 정규화해 두었다(비침 방지). */
     uiHpFrame: 'assets/ui/hp_bar_frame_b.webp',            // 플레이어 체력바 틀 (낡은 성문 문양 B안)
-    uiBossFrame: 'assets/ui/boss_hp_bar_frame.webp',       // 보스 체력바 틀 (중앙 뿔기사 투구)
     uiSkillReady: 'assets/ui/skill_btn_kail_slash_ready.webp',      // 카엘 대검 내려찍기 — 사용 가능
     uiSkillCool: 'assets/ui/skill_btn_kail_slash_cooldown.webp',    // 같은 버튼 — 재사용 대기
     uiRewardWindow: 'assets/ui/reward_window.webp',        // 전투 보상창
@@ -46,6 +45,10 @@
     uiBossEmpty: 'assets/ui/boss_hp_bar_empty_frame.webp',  // 보스 체력바 빈 틀 (왼쪽 뿔기사 투구·붉은 깃발)
     uiBossFill: 'assets/ui/boss_hp_bar_fill_red.webp',      // 붉은 잔량 필 (가로 크롭해 HP% 1:1)
     uiBossSlash: 'assets/ui/boss_hp_bar_warning_slashes.webp', // 저체력 경고 사선 2줄
+    /* Step 31 — 보스 체력바 단계별 빈 틀(Ⅰ·Ⅱ·Ⅲ 붉은 깃발·황동 숫자). 단계가 바뀌면 그림만 갈아 끼운다(글자 배지 대체). */
+    uiBossEmpty1: 'assets/ui/hp-empty-1.webp',
+    uiBossEmpty2: 'assets/ui/hp-empty-2.webp',
+    uiBossEmpty3: 'assets/ui/hp-empty-3.webp',
     uiRewardWinClaim: 'assets/ui/reward_window_claim.webp',     // 세로 보상창 — "보상 받기"
     uiRewardWinClaimed: 'assets/ui/reward_window_claimed.webp', // 같은 창 — "수령 완료"
     /* Step 27 — 보스 예고·착탄 표식·회피 성공 표식 (원본 PNG 무수정, 배포용 WebP 사본)

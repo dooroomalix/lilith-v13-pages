@@ -355,6 +355,9 @@
       this.weaponGlow.tint = col ? col.slash2 : (idx === 2 ? 0x8fd0ff : 0x66aaff);
       this.facing = this.facing || 1;
       if (this.z > 0) this.jumpAttack = true;
+      /* Step 31 — 공중에서 낸 타인지 시작 시점에 잠근다.
+         내려오는 동안 z 가 작아져도 지상 1타 포즈로 돌아가지 않게(모션이 튀지 않게). */
+      this.atkAir = this.z > 12;
       const av = this.char && this.char.voice ? this.char.voice.atk : 'kael_atk';
       if (av && G.Sfx.playVoice) G.Sfx.playVoice(av, { min: 3400, chance: 0.5 });
       G.Sfx.slash(1 + idx * 0.09);
@@ -383,9 +386,26 @@
       this.dodgeYDir = Math.sign(this.vy || 0);
       this.dodgeFrom = this.x;
       this.dodgeDist = 172;
+      this._ghostIdx = 0;
+      this.dashing = true;          // Step 31 — 이 회피는 실제 좌표를 따라간다
       G.Sfx.slash(0.72);
       this.game.fx.dust(this.x, this.y, -Math.sign(this.facing), 1.1);
       return true;
+    }
+
+    /* Step 31 — 지금 이 순간의 관절 포즈를 잔상으로 남긴다(회피·스킬).
+       	리그가 없으면(SD 시트 캐릭터) 아무것도 하지 않는다. */
+    ghost(tint, alpha, life) {
+      const fx = this.game && this.game.fx;
+      if (!fx) return null;
+      const col = tint == null ? 0x9fd6ff : tint;
+      if (this.rig && fx.afterimage) {
+        const g = this.rig.ghost(col);
+        if (g) return fx.afterimage(g, this.x, this.y, { alpha: alpha == null ? 0.42 : alpha, life: life || 0.26 });
+      }
+      // 리그가 없는(SD 시트) 캐릭터 — 그림 자체를 복사하는 잔상
+      if (fx.spriteAfterimage) fx.spriteAfterimage(this, 0.14, col);
+      return null;
     }
 
     jump() {
@@ -478,6 +498,10 @@
         this._frameAnim('atk2', 0.55 + p * 0.45);
         rot = Math.sin(p * Math.PI) * -0.04;
         bob += Math.sin(p * Math.PI) * 4;
+        /* Step 31 — 시전 순간의 반동을 잔상 두 장으로 남긴다 */
+        if (!this._castGhost && p >= 0.58) { this._castGhost = 1; this.ghost(0xbfe4ff, 0.34, 0.22); }
+        if (this._castGhost === 1 && p >= 0.70) { this._castGhost = 2; this.ghost(0x9fd6ff, 0.22, 0.20); }
+        if (p < 0.2) this._castGhost = 0;
         if (p >= 1) {
           this.state = 'idle';
           this.weaponGlow.alpha = 0;
@@ -486,20 +510,48 @@
         // 궁극기 자세 — 0.9초 뒤 복귀 (리그는 그동안 ult 포즈)
         if (this.stateT > 0.9) this.state = 'idle';
         bob += Math.sin(G.clamp(this.stateT / 0.9, 0, 1) * Math.PI) * 5;
+        /* Step 31 — 궁극기는 잔상을 세 장(더 밝게, 더 오래) */
+        const up = G.clamp(this.stateT / 0.9, 0, 1);
+        if (!this._ultGhost) this._ultGhost = 0;
+        if (this._ultGhost < 3 && up >= 0.55 + this._ultGhost * 0.11) {
+          this._ultGhost++;
+          this.ghost(0xd8c8ff, 0.46 - this._ultGhost * 0.07, 0.30);
+        }
+        if (up < 0.2) this._ultGhost = 0;
       } else if (this.state === 'dodge') {
         const p = G.clamp(this.stateT / 0.30, 0, 1);
         const e = G.easeOutCubic(p);
-        dx = -this.dodgeDir * this.dodgeDist * e;
+        /* Step 31 — 대시가 실제 좌표를 따라간다.
+           예전에는 그림만 옮기고 끝날 때 한 번에 순간이동해 "미끄러지는" 느낌이 없었고
+           잔상도 한 자리에 뭉쳤다. 이제 프레임마다 몸이 이동해 경로에 잔상이 남는다. */
+        if (this.dashing) {
+          const from = this.dodgeFrom == null ? this.x : this.dodgeFrom;
+          this.x = G.clamp(from - this.dodgeDir * this.dodgeDist * e, 120, 1040);
+          dx = 0;
+        } else {
+          // 검증·연출용으로 상태만 dodge 로 둔 경우에는 예전처럼 그림만 밀린다
+          dx = -this.dodgeDir * this.dodgeDist * e;
+        }
         this.y = G.clamp(this.dodgeY + this.dodgeYDir * 95 * e, 492, 664);
         this._frameAnim('dodge', p);
         rot = -0.16 * this.facing * Math.sin(p * Math.PI);
         this.obj.alpha = 0.62 + 0.38 * Math.abs(Math.cos(p * Math.PI));
+        /* Step 31 — 대시 경로를 따라 잔상 4장(뒤로 갈수록 옅게) */
+        const GHOST_AT = [0.10, 0.26, 0.42, 0.58];
+        let gi = this._ghostIdx || 0;
+        if (p < 0.06) gi = 0;
+        while (gi < GHOST_AT.length && p >= GHOST_AT[gi]) {
+          this.ghost(0x9fd6ff, 0.46 - gi * 0.07, 0.24 + gi * 0.02);
+          gi++;
+        }
+        this._ghostIdx = gi;
         if (p >= 1) {
           this.state = 'idle';
           this.obj.alpha = 1;
-          this.x = G.clamp(this.dodgeFrom - this.dodgeDir * this.dodgeDist, 120, 1040);
+          if (this.dashing) this.x = G.clamp(this.dodgeFrom - this.dodgeDir * this.dodgeDist, 120, 1040);
           this.y = G.clamp(this.dodgeY + this.dodgeYDir * 95, 492, 664);
           dx = 0;
+          this.dashing = false;
         }
       } else if (this.state === 'dead') {
         const p = G.clamp(this.stateT / 0.9, 0, 1);
@@ -613,7 +665,9 @@
       if (this.hurtT > 0 && this.state !== 'attack' && this.state !== 'dodge' && this.state !== 'dead') {
         st = 'hurt'; p = 1 - this.hurtT / 0.30;
       } else if (this.state === 'attack') {
-        st = 'atk' + ((this.atkIdx || 0) + 1); p = G.clamp(this.stateT / this.atkCfg.dur, 0, 1);
+        st = this.atkAir ? 'airAtk' : 'atk' + ((this.atkIdx || 0) + 1);
+        p = G.clamp(this.stateT / this.atkCfg.dur, 0, 1);
+        cfg.air = !!this.atkAir; cfg.combo = this.atkIdx || 0;
       } else if (this.state === 'cast') {
         st = 'cast'; p = G.clamp(this.stateT / 0.62, 0, 1);
       } else if (this.state === 'dodge') {
@@ -2010,7 +2064,8 @@
         if (kind === 'combo') {
           for (let i = 1; i <= 2; i++) {
             this.game.after(i * 0.19, () => {
-              if (this.dying) return;
+              // Step 31 — 예약 콜백이 늦게 돌 때 보스가 이미 상태를 비웠으면(cfg null) 조용히 끝낸다
+              if (this.dying || !this.cfg) return;
               this.game.fx.slash(this.x - 120, this.y - 160 + i * 30, {
                 radius: 220, spread: 2.2, angle: Math.PI + 0.4 * i, width: 16,
                 color: 0xffb03a, color2: 0xffd166, edge: 0xfff3c4, dur: 0.24,
