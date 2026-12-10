@@ -3,7 +3,7 @@
  */
 window.G = window.G || {};
 
-G.VERSION = 'v5.30.0-build700';
+G.VERSION = 'v5.31.0-build710';
 G.ASSET_V = 'a5.24.0';   // 이미지/시트 캐시 무효화용 (에셋을 갱신하면 올린다 — Step 15에서 리그 가중치 합 정규화)
 G.W = 1280;
 G.H = 720;
@@ -257,8 +257,10 @@ G.num = (n) => Math.round(n).toLocaleString('en-US');
  *   ang/spread 는 fx.slash 의 호 회전·벌림(rad), radius/width 는 호 반지름·두께(px).
  * ------------------------------------------------------------------ */
 G.SLASH_ARC = {
+  /* Step 32 — 1타가 찌르기로 바뀌며 초승달이 '앞으로 뻗는 좁은 창'이 되었다.
+     횡베기 초승달(spread 1.68)은 찌르기 궤적과 맞지 않는다. */
   combo: [
-    { ang: -0.05, spread: 1.68, radius: 178, width: 22, dur: 0.19 },
+    { ang: 0.0, spread: 0.34, radius: 202, width: 14, dur: 0.15 },
     { ang: -0.72, spread: 1.14, radius: 208, width: 25, dur: 0.21 },
     { ang: 1.22, spread: 1.04, radius: 214, width: 31, dur: 0.26 },
   ],

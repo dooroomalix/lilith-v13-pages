@@ -111,10 +111,26 @@
 
   /* ============================ 영웅 ============================ */
   /* 히트스톱·셰이크·넉백은 G.FEEL(util.js)에서 한곳에 관리한다 (Step 4-1) */
+  /* Step 32 — 모캡 프레임 데이터(FRAMEDATA_DESIGN.md §3.2 형식).
+     total/startup/active/recovery 는 60fps 프레임, hit = 그 프레임에 판정 1회.
+     boxes 는 캐릭터 발밑 원점·+x 앞 (2.5D 라 적 판정은 x구간 + lane 깊이로 본다).
+       · 1타 찌르기 : 앞으로 길고(lane 40 으로 좁힘) 빠르게 뻗는다 — CMU 02_08 리타깃
+       · 2타 올려베기 / 3타 내려찍기 : CMU 02_07 리타깃
+     dur = total/60, hit = hit/60 로 기존 코드와 호환된다. */
+  const F = (n) => n / 60;
   const COMBO = [
-    { anim: 'atk1', wind: 0.055, dur: 0.27, hit: 0.095, reach: 252, dmg: 1.00, radius: 132, spread: 1.30, ang: -0.34, lunge: 34, advance: 16 },
-    { anim: 'atk2', wind: 0.050, dur: 0.26, hit: 0.100, reach: 258, dmg: 1.12, radius: 138, spread: 1.24, ang: 0.26, lunge: 42, advance: 20 },
-    { anim: 'atk3', wind: 0.085, dur: 0.44, hit: 0.235, reach: 300, dmg: 1.85, radius: 172, spread: 1.52, ang: -0.08, lunge: 62, advance: 30 },
+    { anim: 'atk1', label: '찌르기',
+      total: 16, startup: 7, active: [7, 9], recovery: [10, 15], hitstop: 3, hitstun: 12, cancelFrom: 10,
+      box: { id: 1, x: 56, y: -300, w: 254, h: 168, lane: 40 },
+      wind: F(3), dur: F(16), hit: F(8), reach: 270, dmg: 1.00, radius: 132, spread: 0.34, ang: 0.0, lunge: 40, advance: 18 },
+    { anim: 'atk2', label: '올려베기',
+      total: 18, startup: 9, active: [9, 11], recovery: [12, 17], hitstop: 4, hitstun: 14, cancelFrom: 11,
+      box: { id: 1, x: 40, y: -340, w: 262, h: 320, lane: 46 },
+      wind: F(3), dur: F(18), hit: F(10), reach: 262, dmg: 1.12, radius: 138, spread: 1.24, ang: 0.26, lunge: 42, advance: 20 },
+    { anim: 'atk3', label: '내려찍기',
+      total: 26, startup: 13, active: [13, 15], recovery: [16, 25], hitstop: 6, hitstun: 24, cancelFrom: null,
+      box: { id: 1, x: 30, y: -360, w: 290, h: 350, lane: 48 },
+      wind: F(5), dur: F(26), hit: F(14), reach: 280, dmg: 1.85, radius: 172, spread: 1.52, ang: -0.08, lunge: 62, advance: 30 },
   ];
 
   class Hero extends Unit {

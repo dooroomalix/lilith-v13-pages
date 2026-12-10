@@ -886,6 +886,11 @@
       const air = hero.z > 40 || hero.atkAir;      // 공중 공격은 내려찍는 무게로 따로 튜닝
       const F = air ? G.FEEL.air : (G.FEEL.combo[idx] || G.FEEL.combo[0]);
       const f = hero.facing || 1;
+      /* Step 32 — 판정 상자(프레임 데이터)를 이펙트·판정이 함께 쓴다.
+         찌르기는 앞으로 길고 좁게, 올려·내려는 세로로 넓게. */
+      const BOX = cfg.box || null;
+      const reachX = BOX ? BOX.x + BOX.w : cfg.reach + 40;
+      const lane = BOX && BOX.lane ? BOX.lane : G.LANE.hero;
       const COL = (hero.char && hero.char.colors) || null;
       /* Step 31 — 타별 검기 궤도(1타 수평 · 2타 올려 · 3타 수직 · 공중 내려) */
       const ARC = (G.SLASH_ARC && (air ? G.SLASH_ARC.air : G.SLASH_ARC.combo[idx])) || null;
@@ -910,7 +915,7 @@
       // 타격 지점 섬광 (별 + 방사 버스트 + 스파크)
       const hx = cx + (reachDist - 20) * f;
       /* Step 10-2 — 공격 활성 프레임의 짧은 타점 범위 잔상 (검기 궤적과 같은 방향) */
-      this._markStrike(hero, cfg, f, cfg.reach + 40, cfg.c1 != null ? cfg.c1 : 0x9fd6ff);
+      this._markStrike(hero, cfg, f, reachX, cfg.c1 != null ? cfg.c1 : 0x9fd6ff);
       /* Step 10-5 — 방향성 검기 파편: 벨어낸 방향으로 짧게 뻗는 잔광이 속도를 만든다 */
       const sang = f >= 0 ? arcAng : Math.PI - arcAng;
       this.fx.slashStreaks(hx, cy, sang, heavy ? 10 : 5, heavy ? 1.35 : 1.0,
@@ -931,10 +936,9 @@
       let critHit = false;
       /* 2.5D 링 타점 (Step 8) — 바라보는 정면 + 무기 리치 + 좁은 깊이 레인.
          등 뒤(G.LANE.back = 6px 허용)나 다른 깊이 레인(±48px 밖)의 적은 절대 맞지 않는다. */
-      const reachX = cfg.reach + 40;
       this.enemies.forEach((e) => {
         if (!e.alive || e.dying) return;
-        if (G.inFront(hero.x, e.x, f, reachX) && G.inLane(e.y, hero.y, G.LANE.hero)) {
+        if (G.inFront(hero.x, e.x, f, reachX) && G.inLane(e.y, hero.y, lane)) {
           hits++;
           if (this._hitEnemy(e, hero, cfg.dmg, cfg, idx, air)) critHit = true;
         }
@@ -942,7 +946,7 @@
       let bossDidHit = false;
       if (this.boss && this.boss.alive && !this.boss.dying) {
         // 보스도 같은 정면·레인 기준 — 몸집이 커서 사거리·레인만 조금 넓다
-        if (G.inFront(hero.x, this.boss.x, f, cfg.reach + 260) && G.inLane(this.boss.y, hero.y, G.LANE.boss)) {
+        if (G.inFront(hero.x, this.boss.x, f, reachX + 200) && G.inLane(this.boss.y, hero.y, G.LANE.boss)) {
           hits++;
           bossDidHit = true;
           if (this._hitBoss(hero, cfg.dmg, cfg, idx, air)) critHit = true;
@@ -2674,7 +2678,10 @@
     /* 다음 콤보 타를 받아 주는 시각 — 타격 뒤 cancel 초, 그래도 모션의 cancelCap 전에는 끊지 않는다 */
     _cancelAt(a) {
       const CI = G.COMBO_INPUT;
-      return Math.min((a.hit || 0) + CI.cancel, (a.dur || 0) * CI.cancelCap);
+      /* Step 32 — 프레임 데이터의 cancelFrom(초)이 있으면 그 프레임부터 다음 타를 받는다.
+         없으면 예전처럼 hit + cancel. */
+      const base = a && a.cancelFrom != null ? a.cancelFrom : ((a && a.hit) || 0) + CI.cancel;
+      return Math.min(base, ((a && a.dur) || 0) * CI.cancelCap);
     }
 
     _tryDodge() {

@@ -108,6 +108,43 @@
     }
     return keys[keys.length - 1][1];
   }
+  /* ------------------------------------------------------------------ */
+  /*  모캡 트랙 (Step 32) — CMU Graphics Lab 검술 리타깃                    */
+  /* ------------------------------------------------------------------ */
+  /*  js/mocap.js 가 G.MOCAP 을 채운다(카엘 18본, 60fps 정수 프레임).        */
+  /*  pose() 가 만든 절차 각도를 **본 회전 단위에서 통째로 덮어쓴다** —        */
+  /*  팔·몸통 각도를 손으로 짜지 않고 사람 동작을 그대로 쓴다.                 */
+  /*  몸통 스쿼시(pd.torso.sx/sy)와 컨테이너 변환만 pose() 것을 얹는다.        */
+  const MOCAP_STATES = { atk1: 1, atk2: 1, atk3: 1 };
+
+  function mocapMove(key, state) {
+    if (!MOCAP_STATES[state]) return null;
+    const M = (typeof G !== 'undefined' && G.MOCAP) ? G.MOCAP.moves : null;
+    if (!M || !M[state]) return null;
+    // 리그 구조가 같은 카엘 계열 스킨에만 적용한다(다른 캐릭터는 절차 포즈 유지)
+    if (!key || key.indexOf('kael') !== 0) return null;
+    return M[state];
+  }
+
+  /*  진행도 p(0~1) → 두 프레임 사이 보간. 각도는 ±π 를 넘나들 수 있어 wrap 보간. */
+  function mocapAt(M, p) {
+    const n = M.total;
+    /* 게임은 frame = floor(p * total) 로 진행한다. 같은 눈금을 써야 타격 프레임의 자세가 맞는다 */
+    const f = clamp(p, 0, 1) * n;
+    let i = Math.floor(f);
+    if (i >= n - 1) return { a: M.frames[n - 1], bb: M.frames[n - 1], t: 0, M: M };
+    const t = f - i;
+    if (i >= n - 1) return { a: M.frames[n - 1], bb: M.frames[n - 1], t: 0, M: M };
+    return { a: M.frames[i], bb: M.frames[i + 1], t: t, M: M };
+  }
+
+  function angLerp(a, b, t) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+
   const ACC = (t) => t * t;                              // 가속 — 타격 직전이 가장 빠르다
   const DEC = (t) => 1 - (1 - t) * (1 - t);              // 감속 — 팔로우 스루가 잦아든다
   const SM = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -628,6 +665,9 @@
       const cfg = Object.assign({ stepPhase: this.stepPhase, mainArm: this.mainArm }, this.stateCfg || {});
       const pd = pose(this.state, this.stateT, this.stateP == null ? 0 : this.stateP, cfg);
       this.poseData = pd;
+      // Step 32 — 모캡 트랙이 있는 기술(1타 찌르기·2타·3타)은 관절 회전을 트랙에서 받는다
+      const moM = mocapMove(this.key, this.state);
+      const mo = moM ? mocapAt(moM, this.stateP == null ? 0 : this.stateP) : null;
 
       // 2차 물리 — 머리카락/천이 반 박자 늦게 따라온다
       const tgtHead = pd.head.rot + stepTurn * 0.10;
@@ -659,6 +699,18 @@
       set('thigh_far', lim(pd.hipFar, 'hip'));
       set('shin_near', lim(pd.kneeNear, 'knee'));
       set('shin_far', lim(pd.kneeFar, 'knee'));
+      /* 모캡 — 16본 회전을 트랙 값으로 덮어쓴다(쇄골·골반은 0).
+         리타깃이 이미 '휴지 각도 차이'로 계산해 둔 로컬 회전이라 그대로 넣어도 된다. */
+      if (mo) {
+        const B = mo.M.bones;
+        for (let i = 0; i < B.length; i++) {
+          const b = this.boneByName[B[i]];
+          if (b) b.rot = angLerp(mo.a.r[i], mo.bb.r[i], mo.t);
+        }
+        set('shoulder_near', 0);
+        set('shoulder_far', 0);
+        set('hips', 0);
+      }
       // 발 디딤 — 앞다리를 살짝 딛고 상체가 먼저 돈다
       if (stepTurn > 0.001) {
         const th = this.boneByName.thigh_near, sh = this.boneByName.shin_near;
@@ -673,8 +725,14 @@
 
       // 몸 전체 변환
       const dirNow = this.yawTarget;
-      this.body.x = (pd.rootX - 3.5 * stepTurn) * dirNow;
-      this.body.y = pd.rootY + 2.2 * stepTurn;
+      /* 모캡은 루트 이동도 트랙에서 — rx(전진) / ry(무릎 굽힘만큼 몸을 내림) + hop(3타 도약)
+         rx·ry 는 718px 리그 공간 값이라 이 리그의 배율(this.scale)을 곱해야 발이 미끄러지지 않는다.
+         (몸이 앞으로 간 만큼 다리 IK 목표가 뒤로 가 있으므로, 둘을 같은 단위로 쓰면 디딘 발이 제자리다)
+         hop 은 pose 시절의 world px 곡선이라 그대로 더한다. */
+      const moRX = mo ? lerp(mo.a.rx, mo.bb.rx, mo.t) * this.scale : pd.rootX;
+      const moRY = mo ? lerp(mo.a.ry, mo.bb.ry, mo.t) * this.scale + lerp(mo.a.hop, mo.bb.hop, mo.t) : pd.rootY;
+      this.body.x = (moRX - 3.5 * stepTurn) * dirNow;
+      this.body.y = moRY + 2.2 * stepTurn;
       this.body.rotation = pd.rootRot * dirNow;
       // Step 31: 스쿼시/스트레치를 가슴이 아니라 몸 전체에 건다(torso.sx·sy).
       //  sx 는 좌우로 퍼지고 sy 는 눌리는 부피 보존 — 착지·도약의 무게가 읽힌다.
