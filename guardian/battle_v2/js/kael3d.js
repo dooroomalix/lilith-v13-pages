@@ -8,7 +8,7 @@
 
   const BASE = 'assets/kael3d/';
   const N = 9;
-  const ANCHOR = [0.4718, 0.8115];      // 발밑 앵커(스프라이트 px 276.9 / 351.4)
+  const ANCHOR = [0.4758, 0.8115];      // 발밑 앵커(스프라이트 px 276.9 / 351.4)
   const K = {
     frames: [],
     ready: false,
