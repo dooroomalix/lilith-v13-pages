@@ -121,8 +121,8 @@
   const COMBO = [
     { anim: 'atk1', label: '찌르기',
       total: 16, startup: 7, active: [7, 9], recovery: [10, 15], hitstop: 3, hitstun: 12, cancelFrom: 10,
-      box: { id: 1, x: 56, y: -300, w: 254, h: 168, lane: 40 },
-      wind: F(3), dur: F(16), hit: F(8), reach: 270, dmg: 1.00, radius: 132, spread: 0.34, ang: 0.0, lunge: 40, advance: 18 },
+      box: { id: 1, x: 56, y: -300, w: 212, h: 168, lane: 40 },   // 앞끝 268px = 3D 렌더 검끝
+      wind: F(3), dur: F(16), hit: F(8), reach: 268, dmg: 1.00, radius: 132, spread: 0.34, ang: 0.0, lunge: 40, advance: 18 },
     { anim: 'atk2', label: '올려베기',
       total: 18, startup: 9, active: [9, 11], recovery: [12, 17], hitstop: 4, hitstun: 14, cancelFrom: 11,
       box: { id: 1, x: 40, y: -340, w: 262, h: 320, lane: 46 },
@@ -370,6 +370,12 @@
       this.weaponGlow.alpha = 0.9;
       this.weaponGlow.tint = col ? col.slash2 : (idx === 2 ? 0x8fd0ff : 0x66aaff);
       this.facing = this.facing || 1;
+      /* Step 33 — 카엘 1타는 시작 프레임부터 3D 렌더 스프라이트로 (리그/스프라이트 1프레임 겹침 없음) */
+      if (idx === 0 && this.rig && G.Kael3D && G.Kael3D.ready && this.char && this.char.key === 'kael' && this.z <= 12) {
+        G.Kael3D.show(this, 0);
+        this.rig.root.visible = false;
+        this._k3on = true;
+      }
       if (this.z > 0) this.jumpAttack = true;
       /* Step 31 — 공중에서 낸 타인지 시작 시점에 잠근다.
          내려오는 동안 z 가 작아져도 지상 1타 포즈로 돌아가지 않게(모션이 튀지 않게). */
@@ -673,6 +679,21 @@
     _driveRig(dt) {
       const r = this.rig;
       if (!r || !r.body || r.body.destroyed) return;
+      /* Step 33 — 카엘 1타만 3D 렌더 스프라이트로 대체(다른 타격·캐릭터 불변) */
+      const k3 = (typeof G !== 'undefined') ? G.Kael3D : null;
+      const useK3 = !!(k3 && k3.ready && this.char && this.char.key === 'kael' &&
+        this.state === 'attack' && !this.atkAir && (this.atkIdx || 0) === 0);
+      if (useK3) {
+        const p3 = G.clamp(this.stateT / this.atkCfg.dur, 0, 1);
+        if (k3.show(this, p3)) {
+          r.root.visible = false;
+          this._k3on = true;
+        }
+      } else if (this._k3on) {
+        if (k3) k3.hide();
+        r.root.visible = true;
+        this._k3on = false;
+      }
       this.sprite.visible = false;
       this.rim.visible = false;
       this.sdSprite.visible = false;
