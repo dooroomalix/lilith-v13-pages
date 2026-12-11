@@ -121,8 +121,8 @@
   const COMBO = [
     { anim: 'atk1', label: '찌르기',
       total: 16, startup: 7, active: [7, 9], recovery: [10, 15], hitstop: 3, hitstun: 12, cancelFrom: 10,
-      box: { id: 1, x: 56, y: -300, w: 212, h: 168, lane: 40 },   // 앞끝 268px = 3D 렌더 검끝
-      wind: F(3), dur: F(16), hit: F(8), reach: 268, dmg: 1.00, radius: 132, spread: 0.34, ang: 0.0, lunge: 40, advance: 18 },
+      box: { id: 1, x: 56, y: -300, w: 244, h: 168, lane: 40 },   // 앞끝 300px = 3D 렌더 검끝(298px)
+      wind: F(3), dur: F(16), hit: F(8), reach: 298, dmg: 1.00, radius: 132, spread: 0.34, ang: 0.0, lunge: 40, advance: 18 },
     { anim: 'atk2', label: '올려베기',
       total: 18, startup: 9, active: [9, 11], recovery: [12, 17], hitstop: 4, hitstun: 14, cancelFrom: 11,
       box: { id: 1, x: 40, y: -340, w: 262, h: 320, lane: 46 },
