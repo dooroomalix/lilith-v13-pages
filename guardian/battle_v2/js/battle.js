@@ -884,7 +884,11 @@
       const cy = hero.centerY;
       const heavy = idx === 2;
       const air = hero.z > 40 || hero.atkAir;      // 공중 공격은 내려찍는 무게로 따로 튜닝
-      const F = air ? G.FEEL.air : (G.FEEL.combo[idx] || G.FEEL.combo[0]);
+      /* Step 34 — 캐릭터별 타격감 오버라이드(G.FEEL.charFeel)가 있으면 그 값을 먼저 쓴다.
+         없으면 공통 표(G.FEEL.combo) 그대로 — 다른 네 캐릭터의 손맛은 바뀌지 않는다. */
+      const CF = (!air && hero.char && G.FEEL.charFeel && G.FEEL.charFeel[hero.char.key])
+        ? (G.FEEL.charFeel[hero.char.key].combo || {})[idx] : null;
+      const F = air ? G.FEEL.air : (CF || G.FEEL.combo[idx] || G.FEEL.combo[0]);
       const f = hero.facing || 1;
       /* Step 32 — 판정 상자(프레임 데이터)를 이펙트·판정이 함께 쓴다.
          찌르기는 앞으로 길고 좁게, 올려·내려는 세로로 넓게. */
@@ -963,6 +967,9 @@
           stop: sStop, shake: sShake, shakeDur: F.shakeDur + (bossHit ? 0.04 : 0),
           punch: sPunch, dir: f, dirY: air ? 0.7 : (heavy ? 0.3 : 0),
         });
+        /* Step 34 — 히트스톱이 풀리는 순간의 미세 셰이크(settle). 정지가 '끊긴' 느낌 대신
+           한 번 튕기고 정리되는 느낌을 준다. 값이 있는 캐릭터·타에서만 건다. */
+        if (F.settle) this._pendingSettle = { amp: F.settle * (bossHit ? 1.3 : 1), dur: 0.07, dir: f };
         this.flashImpact(heavy ? 0.4 : air ? 0.2 : (critHit ? 0.17 : 0.11));
         if (heavy) {
           this.fx.shockRing(hx, cy, 0xbfe4ff, 465, 0.5);
@@ -2151,6 +2158,9 @@
       }
 
       this._updateFade(realDt);
+      // Step 34 — 카엘 1타 스프라이트의 복귀 크로스페이드·잔상은 실시간으로 지운다
+      //            (히트스톱·일시정지·로비에서도 멈추지 않아야 이음새가 자연스럽다)
+      if (G.Kael3D && G.Kael3D.update) G.Kael3D.update(realDt);
 
       // 로비는 전투 연산을 타지 않는다 (장판·웨이브·HUD 모두 쉼)
       if (this.phase === 'lobby') {
@@ -2172,7 +2182,19 @@
 
       // 히트스톱 / 슬로우
       let dt = realDt;
-      if (this.hitStop > 0) { this.hitStop = Math.max(0, this.hitStop - realDt); dt = 0; }
+      if (this.hitStop > 0) {
+        this.hitStop = Math.max(0, this.hitStop - realDt);
+        dt = 0;
+        // Step 34 — 멈춤이 풀리는 프레임에 미세 셰이크(settle)를 한 번 얹는다
+        if (this.hitStop === 0 && this._pendingSettle) {
+          const s = this._pendingSettle;
+          this._pendingSettle = null;
+          this.scene.shake(s.amp, s.dur, { dirX: s.dir });
+          this.feelLog.push({ t: +this.time.toFixed(3), kind: 'settle', stop: 0, shake: +s.amp.toFixed(1),
+            punch: 0, dir: +s.dir.toFixed(0), dirY: 0, combo: this.combo });
+          if (this.feelLog.length > 200) this.feelLog.shift();
+        }
+      }
       if (this.slowT > 0) { this.slowT -= realDt; dt *= 0.35; }
       if (this.dodgeFxCd > 0) this.dodgeFxCd = Math.max(0, this.dodgeFxCd - realDt);
       if (this.dodgePerfectT > 0) this.dodgePerfectT = Math.max(0, this.dodgePerfectT - realDt);
