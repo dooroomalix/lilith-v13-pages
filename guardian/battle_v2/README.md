@@ -1,4 +1,39 @@
-# 마지막 성문의 수호자 · v5.33.0-build730 (Step 34 카엘 1타 히트스톱 상향·타격 셰이크·2D 복귀 이음새 · 로컬 통과)
+# 마지막 성문의 수호자 · v5.33.1-build731 (Step 35 라이브 회색 3D 임시본 내림 · 2D 카엘 복구 · 히트스톱 유지 · 라이브 배포)
+
+## Step 35 — 라이브에서 회색 3D 임시본 내리고 2D 카엘 복구 (v5.33.1-build731, 2026-12-12)
+
+사용자 지적(12-12 10:12): **"카엘에 몸은 그대로이고 회색의 다른 형체의 무언가가 튀어 나오면서 움직이는데 왜 이렇게 만들었어?"**
+Step 33에서 3D→2D 파이프라인을 시험하려고 Blender 기본 점토색(회색) 인형을 1타 9프레임만 뽑아 라이브에 그대로 올린 것이 원인입니다.
+**파이프라인은 남기고 런타임 스왑만 끄는** 방식으로 되돌렸습니다(새 3D 카엘이 완성되면 스위치 하나로 다시 연결).
+
+### 35-1. 무엇을 껐나 (`js/kael3d.js` · `js/actors.js`)
+- `G.Kael3D.ENABLED = false` — 이 값 하나로 스왑이 꺼집니다.
+  - `K.load()` 가 즉시 반환 → **9장 PNG(620KB)를 아예 받지 않습니다**(모바일 트래픽·메모리 0).
+  - `K.show()` 는 `false` 를 돌려주고, `actors.js` 의 두 진입점(`attack()` 즉시 전환 · `_driveRig()` 매 프레임 전환)이 모두 `ENABLED !== false` 를 먼저 봅니다.
+- 지운 것은 없습니다: `assets/kael3d/atk1_00..08.png`, Blender 렌더 스크립트, Step 33·34 코드(잔상·크로스페이드·판정 상자 정합) 전부 그대로입니다. `ENABLED = true` 로 바꾸면 즉시 원래대로 돌아갑니다.
+- Step 34 손맛은 이 파일과 무관해 **한 값도 바뀌지 않았습니다** — 1타 0.055초(5F·83ms) · 2타 0.080초(6F·100ms) · 셰이크 7.6/9.6px · settle 2.6/3.0px · 공통 표(다른 4인 0.03/0.048/0.085).
+
+### 35-2. 검증 (`tools_sd/verify_step35_revert.py` · `tools_sd/probe_step35_shots.py`)
+- **`verify_step35_revert.py` 21/21 로컬 · 21/21 라이브**
+  - 런타임: `ENABLED=false` · `ready=false` · 프레임 0장 · `assets/kael3d/` PNG 요청 0건
+  - 1·2·3타 각 70프레임 전수: 3D 스프라이트 표시 **0프레임** · 리그 숨김 **0프레임** · `_k3on` **0프레임** (히어로 자식 스프라이트의 텍스처 경로까지 확인)
+  - 대기→1→2→3타 연속 67샘플: 리그가 한 프레임도 꺼지지 않음 · 3D 0
+  - 손맛 유지: 1타 0.055초/5F·83ms · 2타 0.080초/6F·100ms · settle 2.6/3.0 · 셰이크 7.6/9.6 · punch 0.026 · 공통 표 불변
+  - 페이지 오류 0
+- `probe_step35_shots.py` — 같은 계측기·같은 카메라로 build730(회색, before)과 build731(2D, after)의 1·2·3타 타격 프레임을 배경 없이(isolate) 찍어 비교.
+  - 캐릭터 픽셀 채도(HSV S) 평균: 1타 **57.6 → 67.9** (회색 점토 → 색이 있는 2D 카엘).
+- 증빙: `evidence/step35_revert_gray/`
+  - `kael_2d_clean_atk1.png` (1타 타격 프레임 실화면) · `kael_2d_chain_local.png`/`_live.png` (대기→1→2→3타)
+  - `kael_atk1_isolated_live_before.png` (회색 3D, before) ↔ `kael_atk123_local_after.png` / `kael_atk1_isolated_local_after.png` (2D, after)
+  - `verify_step35_local.json` · `verify_step35_live.json` · `shots_live_before.json` · `shots_local_after.json`
+- 회귀: `verify_workflow_step31` 59/59 · `verify_mocap` 40/40 · `verify_workflow_step10_5` 54/54 · `verify_workflow_step4_1` ALL PASS · `verify_workflow_step8` 42/42
+  (`verify_kael3d_atk1.py` 는 3D 스왑 전용 스위트라 `ENABLED=true` 로 다시 켜기 전까지는 돌리지 않습니다.)
+
+### 35-3. 배포
+- `v5.33.1-build731` · 쿼리 `r=49` · 에셋 토큰 `a5.24.0` 유지 · 외전 무변경(`XMAS-2.7.7-build107`).
+- 라이브 실측 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` — `G.VERSION v5.33.1-build731` · 스크립트 17개 전부 `v=5.33.1-build731&r=49` · verify_step35 21/21.
+
+---
 
 ## Step 33 — 카엘 1타를 3D 제작 → 2D 렌더 스프라이트로 (v5.32.0-build720, 2026-12-11)
 

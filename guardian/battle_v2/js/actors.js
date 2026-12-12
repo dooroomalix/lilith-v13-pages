@@ -370,8 +370,10 @@
       this.weaponGlow.alpha = 0.9;
       this.weaponGlow.tint = col ? col.slash2 : (idx === 2 ? 0x8fd0ff : 0x66aaff);
       this.facing = this.facing || 1;
-      /* Step 33 — 카엘 1타는 시작 프레임부터 3D 렌더 스프라이트로 (리그/스프라이트 1프레임 겹침 없음) */
-      if (idx === 0 && this.rig && G.Kael3D && G.Kael3D.ready && this.char && this.char.key === 'kael' && this.z <= 12) {
+      /* Step 33 — 카엘 1타는 시작 프레임부터 3D 렌더 스프라이트로 (리그/스프라이트 1프레임 겹침 없음)
+         Step 35 — G.Kael3D.ENABLED 가 꺼져 있으면 이 교체를 하지 않고 기존 2D 리그로 친다. */
+      if (idx === 0 && this.rig && G.Kael3D && G.Kael3D.ENABLED !== false && G.Kael3D.ready &&
+          this.char && this.char.key === 'kael' && this.z <= 12) {
         G.Kael3D.show(this, 0);
         this.rig.root.visible = false;
         this._k3on = true;
@@ -679,9 +681,10 @@
     _driveRig(dt) {
       const r = this.rig;
       if (!r || !r.body || r.body.destroyed) return;
-      /* Step 33 — 카엘 1타만 3D 렌더 스프라이트로 대체(다른 타격·캐릭터 불변) */
+      /* Step 33 — 카엘 1타만 3D 렌더 스프라이트로 대체(다른 타격·캐릭터 불변)
+         Step 35 — ENABLED=false 면 useK3 는 항상 거짓 → 1·2·3타 모두 2D 리그로 일관되게 나간다. */
       const k3 = (typeof G !== 'undefined') ? G.Kael3D : null;
-      const useK3 = !!(k3 && k3.ready && this.char && this.char.key === 'kael' &&
+      const useK3 = !!(k3 && k3.ENABLED !== false && k3.ready && this.char && this.char.key === 'kael' &&
         this.state === 'attack' && !this.atkAir && (this.atkIdx || 0) === 0);
       if (useK3) {
         const p3 = G.clamp(this.stateT / this.atkCfg.dur, 0, 1);

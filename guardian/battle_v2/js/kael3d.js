@@ -3,6 +3,11 @@
    atk1 구간에서만 관절 리그 위에 겹쳐 재생한다. 다른 타격·다른 캐릭터는 건드리지 않는다.
    스프라이트는 assets/kael3d/atk1_00..08.png, 캐릭터 키 332px 기준.
 
+   Step 35 — 라이브에서 내림(비활성). 회색 점토 임시본이 2D 카엘 사이에 튀어나와 어색해서,
+     K.ENABLED = false 로 두면 스프라이트를 아예 로드하지 않고(네트워크 0) 1타는 기존 2D 관절 리그로 나간다.
+     파이프라인(9장 PNG·Blender 스크립트·아래 코드)은 그대로 남겨 두고, 새 3D 카엘이 준비되면
+     이 값만 true 로 바꿔 다시 연결한다. Step 34 의 히트스톱·셰이크·여운은 이 파일과 무관하게 유지된다.
+
    Step 34 — 손맛 다듬기 3가지
      ① 타격 구간(F6~F10, index 3~5)에서 프레임이 넘어갈 때 이전 프레임을 짧게 남겨
         찌르기의 '잔상'을 만든다(0.09초, 알파 0.22). 9장뿐인 스프라이트의 끊김을 가린다.
@@ -18,6 +23,7 @@
   const N = 9;
   const ANCHOR = [0.4758, 0.8115];      // 발밑 앵커(스프라이트 px 276.9 / 351.4)
   const K = {
+    ENABLED: false,                     // Step 35 — 회색 3D 임시본 비활성(2D 복구). 새 3D 카엘 완성 시 true
     frames: [],
     ready: false,
     index: -1,
@@ -33,6 +39,8 @@
   }
 
   K.load = function () {
+    /* Step 35 — 꺼져 있으면 9장을 받지 않는다(모바일 트래픽·메모리 0). */
+    if (!K.ENABLED) return K;
     let pending = N;
     for (let i = 0; i < N; i++) {
       const img = new Image();
@@ -81,7 +89,7 @@
 
   /* atk1 진행도 p(0~1) 로 프레임 선택 후 배치 */
   K.show = function (hero, p) {
-    if (!K.ready) return false;
+    if (!K.ENABLED || !K.ready) return false;
     const s = K.attach(hero);
     const idx = Math.max(0, Math.min(N - 1, Math.round(p * (N - 1))));
     if (idx !== K.index) {
@@ -137,7 +145,7 @@
 
   K.info = function () {
     return {
-      ready: K.ready, index: K.index, frames: K.frames.length,
+      enabled: K.ENABLED, ready: K.ready, index: K.index, frames: K.frames.length,
       visible: !!(K.spr && K.spr.visible),
       alpha: K.spr ? +K.spr.alpha.toFixed(2) : null,
       fading: K.fadeT > 0, ghosts: K.ghosts.length,
