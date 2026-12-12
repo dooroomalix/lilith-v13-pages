@@ -102,7 +102,7 @@
   /* 1타 종료 → 2D 리그로 복귀할 때: 한 프레임에 끊지 않고 짧게 겹쳐 지운다 */
   K.fadeOut = function (hero, dur) {
     if (!K.spr || !K.spr.visible) return false;
-    K.fadeDur = dur || 0.06;
+    K.fadeDur = dur || 0.045;
     K.fadeT = K.fadeDur;
     return true;
   };

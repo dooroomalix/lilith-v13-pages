@@ -692,7 +692,7 @@
       } else if (this._k3on) {
         /* Step 34 — 1타 종료 시 한 프레임에 툭 바꾸지 않고 스프라이트를 0.08초에 걸쳐 지운다.
            리그(2D 관절)는 바로 켜 두므로 스프라이트가 사라지는 동안 자세가 자연스럽게 이어진다. */
-        if (k3) k3.fadeOut(this, 0.06);
+        if (k3) k3.fadeOut(this, 0.045);
         r.root.visible = true;
         this._k3on = false;
       }
