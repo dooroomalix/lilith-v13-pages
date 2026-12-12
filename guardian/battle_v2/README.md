@@ -1692,6 +1692,6 @@ Step 10-2 에서 남긴 두 가지 관찰(적끼리 한 점에 겹쳐 서는 장
 
 - `tools_sd/verify_kael3d_atk1.py` **17/17 PASS** — 기존 10항목(스프라이트 로드·표시·리그 숨김·매핑 0·2·4·6·8·크기 582×433·판정 상자=검끝·2·3타 불변·오류 0) + Step 34 실측 7항목
   (설정 0.055초 / 화면 정지 5F·83ms / settle 2.6px / 셰이크 7.6px / 잔상 2장 / 크로스페이드 알파 1→0.63→0.26 / 공통 표 불변).
-- `tools_sd/probe_step34_hitstop.py` — build720(전)과 build730(후)를 같은 계측기로 비교(전: 3F·50ms → 후: 5F·83ms, 크로스페이드 0 → 4프레임).
+- `tools_sd/probe_step34_hitstop.py` — build720(전)과 build730(후)를 같은 계측기로 비교(전: 3F·50ms → 후: 5F·83ms, 크로스페이드 0 → 3프레임).
 - 회귀: `verify_workflow_step31` 59/59 · `verify_mocap` 40/40 · `verify_workflow_step10_5` 54/54 · `verify_workflow_step4_1` ALL PASS · `verify_workflow_step8` 42/42 · `step12` · `step14` · `step16` 46/46 · `verify_kael3d_atk1` 17/17.
   (`step15` 77/78 — 기존 P2 오토 피해 1건, STEP33과 동일)
