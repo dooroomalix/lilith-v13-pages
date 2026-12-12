@@ -31,7 +31,8 @@ Step 33에서 3D→2D 파이프라인을 시험하려고 Blender 기본 점토�
 
 ### 35-3. 배포
 - `v5.33.1-build731` · 쿼리 `r=49` · 에셋 토큰 `a5.24.0` 유지 · 외전 무변경(`XMAS-2.7.7-build107`).
-- 라이브 실측 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` — `G.VERSION v5.33.1-build731` · 스크립트 17개 전부 `v=5.33.1-build731&r=49` · verify_step35 21/21.
+- `repo-guardian-pages` **`293c467`** 푸시 → Pages **build and deployment #48913694118 success · status built**.
+- 라이브 실측 `https://dooroomalix.github.io/lilith-v13-pages/guardian/battle_v2/` — `G.VERSION v5.33.1-build731` · 스크립트 17개 전부 `v=5.33.1-build731&r=49` · verify_step35 **21/21** · 1·2·3타 타격 프레임 실화면 전부 2D 카엘.
 
 ---
 
