@@ -136,6 +136,14 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
       wind: F(5), dur: F(26), hit: F(14), reach: 280, dmg: 1.85, radius: 172, spread: 1.52, ang: -0.08, lunge: 62, advance: 30 },
   ];
 
+  // Used by both the attack dispatcher and auto-play eligibility, so the ranges cannot drift.
+  G.heroComboGeometry = (hero, idx, named = false) => {
+    const cfg = hero.char?.combo?.[idx];
+    const box = named ? { x:40,w:212,lane:40 } : cfg?.box || COMBO[idx].box;
+    return { reach:box ? box.x + box.w : (cfg?.reach ?? COMBO[idx].reach) + 40,
+      lane:box?.lane || G.LANE.hero };
+  };
+
   class Hero extends Unit {
     constructor(game, opts) {
       super(game);

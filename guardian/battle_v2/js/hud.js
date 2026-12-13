@@ -1201,6 +1201,15 @@
       }
     }
 
+    releaseMovement() {
+      this.hold.left = this.hold.right = null;
+      const j = this.joy;
+      const refresh = j.active || j.vx || j.vy;
+      j.active = false; j.id = null; j.vx = 0; j.vy = 0;
+      j.kx = j.bx; j.ky = j.by;
+      if (refresh) this._drawJoystick();
+    }
+
     consume() {
       const i = this.input;
       /* Step 24 — 좌우 이동 아치 버튼·키보드 A/D·조이스틱을 한 값으로 합친다 */

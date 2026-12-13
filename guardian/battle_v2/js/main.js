@@ -201,7 +201,8 @@
         game.hud.input[key] = false;
       }
       // Step 24 — 좌우 이동 아치 버튼도 떨어뜨린다 (눌림 그림·걷기 유지 방지)
-      if (game.hud.hold) { game.hud.hold.left = null; game.hud.hold.right = null; }
+      game.hud.releaseMovement();
+      game.attackBuffer = 0;
     }
     window.addEventListener('blur', releaseHeldInputs);
     document.addEventListener('visibilitychange', () => {
@@ -211,7 +212,13 @@
     // 리소스와 본편 인스턴스가 준비된 뒤에만 티저를 표시한다.
     // 기존 자동 스크린샷 QA는 capture=1로 원래 진입 화면을 유지한다.
     const fromTeaser = new URLSearchParams(location.search).get('entry')==='after-teaser';
-    const introHost = /^https:\/\/[a-z0-9-]+\.chatgpt\.site(?=\/)/i.exec(document.referrer)?.[0];
+    let introHost = '';
+    try { if (window.parent !== window && window.parent.location.origin === location.origin) introHost = location.origin; } catch (_) {}
+    try {
+      const parentURL = new URL(document.referrer);
+      if (parentURL.protocol === 'https:' && parentURL.hostname.endsWith('.chatgpt.site')) introHost = parentURL.origin;
+      if (parentURL.origin === location.origin) introHost = parentURL.origin;
+    } catch (_) {}
     const embeddedIntro = !capture && fromTeaser && window.parent !== window
       && new URLSearchParams(location.search).get('introFlow') === '1'
       && !!introHost;

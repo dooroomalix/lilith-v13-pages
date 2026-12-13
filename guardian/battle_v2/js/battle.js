@@ -2457,7 +2457,7 @@
       if (inp.dodge && !this._parkDash(mx,my)) this._tryDodge(mx, my);
 
       const kaelUlt=this._kaelUltLocked();
-      if (this.autoMode !== 'manual' && !kaelUlt && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
+      if (this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
       if (this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
       else this.avoiding = false;
@@ -2465,7 +2465,7 @@
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
-      } else if (this.autoMode === 'manual' && this.kael.state === 'move' && this.kael.char && this.kael.char.key === 'kael') {
+      } else if (this.autoMode === 'manual' && (this.kael.vx || this.kael.vy || this.kael.state === 'move')) {
         this.kael.move(0, 0, dt);
       } else if (this.autoMode !== 'manual' && !this.avoiding && !kaelUlt && !this.kael._parkFx && !this.duelLab?.active && !this.kael._guard) {
         this._autoMove(dt);
@@ -2829,12 +2829,12 @@
     /* 공격 직전에 몸을 돌린다 (Step 8) — 뒤돌아 허공에 휘두르는 일을 없앤다.
        수동: 눌린 이동 방향(또는 조이스틱)을 먼저 본다.
        오토: 가장 가까운 적 쪽으로 먼저 돌아 정면을 보고 때린다. */
-    _faceForAttack() {
+    _faceForAttack(explicitTarget) {
       const h = this.kael;
       if (!h || h.state === 'dead') return;
       let dir = 0;
       if (this.autoMode !== 'manual') {
-        const t = this._nearestEnemy();
+        const t = explicitTarget || this._nearestEnemy();
         if (t) dir = Math.sign(t.x - h.x);
       } else {
         const k = this.keys || {};
@@ -2859,7 +2859,7 @@
       if (!a?.trigger || this.kaelQuickTempo === false || (h.char?.key !== 'kael' || !h.rig)) return;
       h._profileWindow={id,till:this.time + a.trigger.window/G.KaelActions.fps};
     }
-    _tryAttack(fromBuffer = false) {
+    _tryAttack(fromBuffer = false, autoTarget = null) {
       if (this.kael.state === 'dead' || this.kael._guard || this.duelLab?.active) return;
       if (this.kael.char?.key==='kael' && (this.kaelSkillActive>0 || this._kaelUltLocked())) return;
       const CI = G.COMBO_INPUT;
@@ -2882,7 +2882,7 @@
         return;
       }
       if (this.kael.state === 'dodge' || this.kael.state === 'cast') return;
-      this._faceForAttack();
+      this._faceForAttack(autoTarget);
       const h=this.kael, w=h._profileWindow;
       const id=w && this.time<=w.till && h.z<=12 ? w.id : null;
       if (this.kael.attack(id ? 0 : this.comboStep, id)) {
@@ -3177,71 +3177,61 @@
       this.avoiding = A.hold;
     }
 
+    _autoTarget() {
+      const h = this.kael;
+      const w = h._profileWindow;
+      const named = !!(h.rig && h.char?.key === 'kael' && this.kaelQuickTempo !== false && w && this.time <= w.till && h.z <= 12);
+      const geom = G.heroComboGeometry(h, named ? 0 : (this.comboStep || 0) % 3, named);
+      let best = null;
+      for (const e of [...this.enemies, this.boss]) {
+        if (!e?.alive || e.dying) continue;
+        const dx = e.x - h.x, dy = e.y - h.y;
+        const boss = e === this.boss;
+        const lane = boss ? G.LANE.boss : geom.lane;
+        const reach = geom.reach + (boss ? 200 : 0);
+        const inRange = Math.abs(dx) <= reach && Math.abs(dy) <= lane;
+        const score = Math.hypot(dx,dy * 2.5) + (inRange ? 0 : 500);
+        if (!best || score < best.score) best = { e, dx, dy, boss, lane, reach, inRange, score };
+      }
+      return best;
+    }
+
     _autoAI(dt) {
-      const target = this._nearestEnemy();
-
-      // 스킬 사용 (적이 전투 사거리 안에 들어왔을 때만)
-      const closeTarget = target && Math.abs(target.x - this.kael.x) < 330;
-      if (closeTarget && this.cooldowns.skill1 <= 0 && this.kael.mp >= 30 && this.kael.state !== 'attack') {
+      const t = this._autoTarget(), h = this.kael;
+      if (!t?.inRange || h.state === 'dead' || h.state === 'attack' || h.state === 'cast' || h.state === 'dodge') return;
+      if (t.dx) h.facing = Math.sign(t.dx);
+      const closeTarget = Math.abs(t.dx) < 330;
+      if (closeTarget && this.cooldowns.skill1 <= 0 && h.mp >= 30) {
         this.useSkill1();
+        if (h.state === 'cast' || h.state === 'attack') return;
       }
-      if (closeTarget && this.cooldowns.skill2 <= 0 && this.kael.mp >= 45 && !this.summonActive && this.kael.state !== 'attack') {
+      if (closeTarget && this.cooldowns.skill2 <= 0 && h.mp >= 45 && !this.summonActive) {
         this.useSkill2();
+        if (h.state === 'cast' || h.state === 'attack') return;
       }
-
-      /* 리아 협동(R) — Step 15: 오토도 게이지가 차면 쓴다.
-         적이 협동 사거리 안에 있고, 체력이 70% 아래이거나 보스전·다수전이면 바로 발동한다. */
       if (this.coopState) {
         const cs = this.coopState();
-        const near = target && Math.abs(target.x - this.kael.x) < G.COOP.followRange;
         const live = this.enemies.filter((e) => e.alive && !e.dying).length;
-        if (cs.ready && near && (this.kael.hp < this.kael.hpMax * 0.7 || this.phase === 'boss' || live >= 3)) {
+        if (cs.ready && Math.abs(t.dx) < G.COOP.followRange && (h.hp < h.hpMax * 0.7 || t.boss || live >= 3)) {
           this.useCoop();
         }
       }
-
-      // 기본 공격
-      if (target && this.atkCD <= 0 && this.kael.state !== 'attack' && this.kael.state !== 'cast') {
-        const reach = target === this.boss ? 430 : 340;
-        if (Math.abs(target.x - this.kael.x) < reach) {
-          this._tryAttack();
-        }
-      }
+      if (this.atkCD <= 0) this._tryAttack(false, t.e);
     }
 
-    /* 오토 이동 — 양방향(Math.abs) 기준 (Step 10-2)
-       이전에는 `dist = 적.x - 나.x` 한 방향만 봐서, 적이 오른쪽(+0~249)에 바짝 붙으면
-       "너무 가까우니 물러나자"로 판단해 왼쪽으로 뒷걸음질쳤다. 그 결과 적이 등 뒤에 남고
-       왼쪽 허공을 때렸다. 지금은 적이 어느 쪽에 있든 그 쪽을 보고, 가까우면 그 쪽을 보며
-       살짝 물러난다(등을 보이지 않는다). */
     _autoMove(dt) {
-      const target = this._nearestEnemy();
-      if (!target) return;
-      const h = this.kael;
-      const dx = target.x - h.x;
-      const abs = Math.abs(dx);
-      const dir = Math.sign(dx) || (h.facing || 1);
-      const isBoss = target === this.boss;
-      const minR = isBoss ? 150 : 95;      // 이보다 가까우면 살짝 물러난다
-      const maxR = isBoss ? 260 : 210;     // 이보다 멀면 적 쪽으로 접근한다
-      let mx = 0;
-      if (abs > maxR) mx = dir;                 // 접근 — 적이 있는 쪽으로
-      else if (abs < minR) mx = -dir * 0.55;    // 물러남 — 보는 방향은 그대로 적 쪽
-      if (Math.abs(mx) > 0.01) {
-        h.moveSpeed = Math.abs(mx) * 210;
-        h.move(mx * 210, 0, dt);
-      }
-      /* move()는 속도 방향으로 몸을 돌리므로, 물러날 때도 적을 보도록 되돌린다.
-         가까운 적이 사거리(maxR + 60) 안에 있으면 대기·공격 중에도 항상 적 쪽을 본다.
-         Step 15 — 시전(cast·ult) 중에는 몸을 돌리지 않는다(연출과 판정 방향이 엇갈리지 않게). */
-      const canTurn = h.state !== 'cast' && h.state !== 'ult';
-      if (abs <= maxR + 60 && canTurn) h.facing = dir >= 0 ? 1 : -1;
-      h.x = G.clamp(h.x, 120, 1040);
-      h.obj.x = h.x;
-      // y 정렬 — 적의 깊이 레인까지 따라 내려간다
-      const dy = target.y - h.y;
-      if (Math.abs(dy) > 14) h.move(0, Math.sign(dy) * 95, dt);
-      if (abs <= maxR + 60 && canTurn) h.facing = dir >= 0 ? 1 : -1;
+      const h = this.kael, t = this._autoTarget();
+      if (!t) { h.move(0, 0, dt); return; }
+      const dir = Math.sign(t.dx), abs = Math.abs(t.dx);
+      const min = t.boss ? 150 : 95;
+      const max = Math.min(t.boss ? 260 : 210, t.reach - 10);
+      let vx = abs > max ? dir * 210 : abs < min && Math.abs(t.dy) <= t.lane ? -dir * 115 : 0;
+      // Do not keep issuing outward movement against a hard wall; align depth or face the live target.
+      if ((h.x <= 120.5 && vx < 0) || (h.x >= 1039.5 && vx > 0)) vx = 0;
+      const dy = G.clamp(t.e.y, 492, 664) - h.y;
+      const vy = Math.abs(dy) > 12 ? Math.sign(dy) * 95 : 0;
+      h.move(vx, vy, dt);
+      if (dir && h.state !== 'cast' && h.state !== 'ult' && h.state !== 'attack' && h.state !== 'dodge') h.facing = dir;
     }
 
     /* 몸통 겹침 방지 (Step 10-2 · 10-3) — 같은 레인(|dy| < 36)에서 히어로와 적·보스가,
