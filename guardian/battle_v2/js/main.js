@@ -211,7 +211,24 @@
     // 리소스와 본편 인스턴스가 준비된 뒤에만 티저를 표시한다.
     // 기존 자동 스크린샷 QA는 capture=1로 원래 진입 화면을 유지한다.
     const fromTeaser = new URLSearchParams(location.search).get('entry')==='after-teaser';
+    const introHost = /^https:\/\/[a-z0-9-]+\.chatgpt\.site(?=\/)/i.exec(document.referrer)?.[0];
+    const embeddedIntro = !capture && fromTeaser && window.parent !== window
+      && new URLSearchParams(location.search).get('introFlow') === '1'
+      && !!introHost;
+    // The private intro owns the soundtrack until the actual first wave starts.
+    if (embeddedIntro) G.Sfx._bgmScheduled = true;
     if (!capture && fromTeaser && game.introC) game._dismissIntro();
+    if (embeddedIntro) {
+      let launched = false;
+      const signal = (state) => window.parent.postMessage({kind:'guardian-intro-v1', state}, introHost);
+      signal('lobby-ready');
+      app.ticker.add(() => {
+        if (launched || game.phase !== 'wave') return;
+        launched = true;
+        signal('battle-started');
+        setTimeout(() => G.Sfx._loadBgm(), 250);
+      });
+    }
     if (!capture && !fromTeaser && typeof G.mountOpeningTeaser==='function') {
       openingInputLocked = true;
       G.mountOpeningTeaser(() => {
