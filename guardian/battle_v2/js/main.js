@@ -16,6 +16,7 @@
 
   let app = null;
   let game = null;
+  let openingInputLocked = false;
   let curW = G.W, curH = G.H;
 
   /* 화면 배치 (Step 9-1)
@@ -117,6 +118,7 @@
     }
     const active = new Map();
     canvas.addEventListener('pointerdown', (e) => {
+      if (openingInputLocked) return;
       e.preventDefault();
       // Step 16: 모바일 첫 터치에서 오디오 잠금을 확실히 푼다(대기 중 BGM·보이스 재시도 포함)
       G.Sfx.resume('pointer');
@@ -144,6 +146,7 @@
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('keydown', (e) => {
+      if (openingInputLocked) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       game.keys[k] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -205,6 +208,16 @@
       if (document.hidden) releaseHeldInputs();
     });
 
+    // 리소스와 본편 인스턴스가 준비된 뒤에만 티저를 표시한다.
+    // 기존 자동 스크린샷 QA는 capture=1로 원래 진입 화면을 유지한다.
+    if (!capture && typeof G.mountOpeningTeaser==='function') {
+      openingInputLocked = true;
+      G.mountOpeningTeaser(() => {
+        openingInputLocked = false;
+        releaseHeldInputs();
+        if (game.introC) game._dismissIntro(); else if (game.phase!=='lobby') game.enterLobby();
+      });
+    }
     loading.classList.add('hide');
     setTimeout(() => loading.remove(), 600);
     // 보스/몬스터 추가 프레임은 첫 화면을 막지 않고 뒤에서 받는다
