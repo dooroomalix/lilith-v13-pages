@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "mappings": {
+    "guardian_2d_v1": {
+      "type": "runtime_2d",
+      "weaponSide": "from_rig",
+      "torso.roll": "torso.rot",
+      "weapon.shoulder.roll": "sh{weapon}",
+      "weapon.elbow.bend": "el{weapon}",
+      "free.shoulder.roll": "sh{free}",
+      "lead.hip.roll": "hipNear",
+      "lead.knee.bend": "kneeNear",
+      "root.visualDownH": "rootY"
+    },
+    "humanoid3d_template": {
+      "type": "template_only",
+      "boneRoles": ["Hips", "Spine", "RightUpperArm", "RightLowerArm", "LeftUpperArm", "RightUpperLeg", "RightLowerLeg"],
+      "required": ["boneMap", "restPose", "localRotationAxes", "weaponSocket", "scaleReference", "groundContactCheck"],
+      "note": "2D roll values are pose intent, not native 3D keys. Author local-space 3D poses or retarget a clip against calibrated rest axes. Preserve timeline and simulation travel; root translation must not be applied twice."
+    }
+  }
+}

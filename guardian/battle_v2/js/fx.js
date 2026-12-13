@@ -64,6 +64,42 @@
       return item;
     }
 
+    // The sigil gathers in the sword, travels as light, then leaves space for the impact.
+    gateLight(x, y, tx, ty) {
+      const g = new PIXI.Graphics();
+      this.layer.addChild(g);
+      this._note('gateLight');
+      const item = { obj:g, t:0, update:(dt)=>{
+        item.t += dt;
+        const t=item.t, life=.38;
+        if (t >= life) return false;
+        const a=G.clamp((t-.13)/.25,0,1);
+        const u=a*a*(3-2*a);
+        const px=x+(tx-x)*u, py=y+(ty-y)*u-Math.sin(u*Math.PI)*54;
+        const k=t<.13 ? t/.13 : 1;
+        const d=tx>=x?1:-1;
+        g.clear();
+        if (u<.98) {
+          for (let j=7;j>=1;j--) {
+            const q=Math.max(0,u-j*.046), fx=x+(tx-x)*q, fy=y+(ty-y)*q-Math.sin(q*Math.PI)*54;
+            if(u>.02)g.circle(fx,fy,9+15*k*(1-j/8)).fill({color:j>3?0x2576df:0x63dbff,alpha:(1-j/8)*.23});
+          }
+          const r=12+21*k;
+          g.circle(px,py,r*1.55).fill({color:0x378bff,alpha:.17});
+          g.circle(px,py,r).fill({color:0x79d4ff,alpha:.22});
+          g.circle(px,py,r*.72).stroke({color:0x76defe,width:3,alpha:.8});
+          g.circle(px,py,r*.34).fill({color:0xe4faff,alpha:.92});
+          for(let j=0;j<4;j++){
+            const w=t*20*d+j*Math.PI/2, ax=Math.cos(w)*r, ay=Math.sin(w)*r*.6;
+            g.moveTo(px+ax*.55,py+ay*.55).lineTo(px+ax*1.18,py+ay*1.18)
+              .stroke({color:0xc0edff,width:2,alpha:.8});
+          }
+        }
+        return true;
+      }};
+      this.items.push(item);
+    }
+
     /* ---------- 타격 스파크 (방향성) ----------
        opts.spread : 부채꼴 폭(rad) · opts.tex : 파편 텍스처('spark' 는 길쭉한 불티)
        opts.speed  : 추가 배율 — 3타·스킬에서 밀도를 올린다 */

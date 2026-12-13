@@ -183,6 +183,15 @@
         o.torso.y = -Math.abs(s) * 2.4 * sp;
         o.head.rot = -0.03 - c * 0.02;
         o.rootY = -Math.abs(s) * 3.0 * sp;
+        if (K.kaelStride) {
+          const drive = clamp(((K.speed||0)-100)/160,0,1);
+          o.rootRot=.15*drive;
+          o.torso.rot=.27*drive + .04*c;
+          o.head.rot=-.18*drive;
+          o.shNear-=.29*drive; o.shFar-=.34*drive;
+          o.hipNear=lim(o.hipNear*1.18,'hip');o.hipFar=lim(o.hipFar*1.18,'hip');
+          o.rootY+=3.2*drive+2.6*c*c*drive;
+        }
         break;
       }
       case 'jump': {
@@ -410,6 +419,88 @@
       /* 회피 — 상체를 낮춰 미끄러지듯 대시한다. 밀어내는 순간(0.12) 가장 낮고,
          지나가는 동안(0.45) 다리가 갈라진 낮은 자세, 끝에서 일어나며 정리한다.
          이동 경로의 잔상은 actors.js 가 이 포즈를 그 순간 그대로 떠서 남긴다. */
+      case 'duelPose': {
+        const k=K.style||'streak';
+        const A={
+          streak:[.68,-1.36,.44,.44],wedge:[1.01,-1.53,.23,.37],
+          moon:[.61,-.92,-.14,.26],echo:[.99,-.78,.12,.17],
+          fault:[1.25,-1.12,.27,.48],diagonal:[.6,-1.42,.55,.52],
+          rise:[.45,-1.48,-.29,.68],meteor:[1.55,-1.55,.61,.97],
+          fountain:[.83,-1.40,-.25,.54],afterimage:[.79,-1.37,.57,1.0],
+          chain:[.61,-.92,.19,.15],nova:[1.55,-1.57,.55,.87]
+        }[k];
+        const q=clamp(p,0,1), arm=K.mainArm==='near'?'Near':'Far',off=arm==='Near'?'Far':'Near';
+        const W=.43;
+        const cut=track(q,[[0,.1],[W,A[0]],[W+.20,A[1]],[.93,-.21],[1,0]],SM);
+        const load=Math.sin(Math.PI*q);
+        o['sh'+arm]=cut;o['el'+arm]=track(q,[[0,.33],[W,1.22],[W+.19,.16],[1,.22]],SM);
+        o['sh'+off]=-.39*load;o['el'+off]=.35+.63*load;o.torso.rot=A[2]*load;
+        o.hipNear=-.56*load;o.hipFar=.22*load;o.kneeNear=.08+A[3]*load;o.kneeFar=.08+.31*load;
+        o.rootY=12*A[3]*load;
+        break;
+      }
+      case 'dataPose': {
+        const weapon=K.mainArm==='near'?'Near':'Far', free=weapon==='Near'?'Far':'Near';
+        for (const [role, keys] of Object.entries(K.actionTracks || {})) {
+          const slot = G.KaelActions.map[role].replace('{weapon}',weapon).replace('{free}',free);
+          const v = track(clamp(p,0,1),keys,SM);
+          if (slot === 'torso.rot') o.torso.rot = v;
+          else if (slot === 'rootY') o.rootY = v*(K.heightPx||330);
+          else o[slot] = v;
+        }
+        break;
+      }
+      case 'kaelSpin': {
+        const q=clamp(p,0,1), main=K.mainArm==='near'?'Near':'Far', off=main==='Near'?'Far':'Near';
+        const tr=a=>track(q,a,SM);
+        o['sh'+main]=tr([[0,.20],[.15,.95],[.38,1.21],[.55,.82],[.70,-.48],[.75,-1.36],[.86,-.98],[1,.05]]);
+        o['el'+main]=tr([[0,.35],[.18,1.22],[.42,1.44],[.61,.82],[.75,.07],[.92,.50],[1,.12]]);
+        o['wr'+main]=tr([[0,0],[.42,.24],[.64,.14],[.75,-.33],[1,0]]);
+        o['sh'+off]=tr([[0,.1],[.22,-.38],[.44,-.73],[.63,.22],[.75,-.61],[1,0]]);
+        o['el'+off]=tr([[0,.26],[.41,1.10],[.69,.35],[.83,.52],[1,.15]]);
+        o.hipNear=tr([[0,0],[.13,-.42],[.4,-.82],[.58,-.65],[.74,-.16],[.84,-.53],[1,0]]);
+        o.hipFar=tr([[0,.06],[.13,-.27],[.4,-.54],[.58,-.49],[.74,.29],[.84,-.28],[1,0]]);
+        o.kneeNear=tr([[0,.07],[.15,1.03],[.4,1.52],[.60,1.17],[.75,.16],[.84,1.02],[1,.07]]);
+        o.kneeFar=tr([[0,.10],[.15,.80],[.42,1.36],[.61,.94],[.75,.12],[.84,.82],[1,.07]]);
+        o.torso.rot=tr([[0,0],[.17,-.24],[.42,-.28],[.62,.16],[.75,.34],[.9,.16],[1,0]]);
+        o.rootY=tr([[0,0],[.14,22],[.23,0],[.66,0],[.74,4],[.84,22],[1,0]]);
+        o.torso.sy=tr([[0,1],[.14,.86],[.26,1.03],[.49,.92],[.74,1.02],[.84,.84],[1,1]]);
+        break;
+      }
+      case 'kaelLift':
+      case 'kaelDrop':
+      case 'kaelDown': {
+        const q = clamp(p,0,1);
+        const fold = state === 'kaelLift' ? q : state === 'kaelDrop' ? 1 : 1-q;
+        o.torso.rot = -.28 * fold; o.head.rot = -.21 * fold;
+        o.hipNear = -.57 * fold; o.hipFar = .27 * fold;
+        o.kneeNear = .9 * fold; o.kneeFar = .52 * fold;
+        o.shNear = .64 * fold; o.shFar = -.50 * fold;
+        o.elNear = .69 * fold; o.elFar = .42 * fold;
+        break;
+      }
+      case 'kaelGuard': {
+        const kick = clamp(p,0,1);
+        const main=K.mainArm==='near'?'Near':'Far', other=main==='Near'?'Far':'Near';
+        o.rootY=8+5*kick; o.rootX=-11*kick;
+        o.torso.rot=-.09-.16*kick; o.head.rot=.08;
+        o.hipNear=-.30;o.hipFar=.27;o.kneeNear=.60;o.kneeFar=.28;
+        o['sh'+main]=-1.00+(K.parry?-.40:.16)*kick;
+        o['el'+main]=1.02-(K.parry?.68:.12)*kick;
+        o['wr'+main]=-.32-.25*kick;
+        o['sh'+other]=-.43;o['el'+other]=.79;
+        break;
+      }
+      case 'kaelSlip': {
+        const q=clamp(p,0,1), d=K.dodgeForward ? 1 : -1, tr=a=>track(q,a,SM);
+        const dip=tr([[0,0],[.12,.54],[.32,1],[.62,.94],[.8,.46],[1,0]]);
+        o.rootY=25*dip; o.rootRot=d*.36*dip;o.rootX=-d*9*dip;o.torso.rot=d*.38*dip;
+        o.head.rot=-d*.25*dip;o.torso.sy=1-.17*dip;o.torso.sx=1+.08*dip;
+        o.hipNear=-.63*dip; o.hipFar=.33*dip;
+        o.kneeNear=.08+1.10*dip;o.kneeFar=.10+.46*dip;
+        o.shNear=.64*dip;o.shFar=-.46*dip;o.elNear=.14+.53*dip;o.elFar=.12+.44*dip;
+        break;
+      }
       case 'dodge': {
         const q = clamp(p, 0, 1);
         const E = (t, i) => (i === 2 ? ACC(t) : i === 4 ? DEC(t) : SM(t));
@@ -721,7 +812,7 @@
       }
 
       this._solveWorld();
-      this._footIK();
+      if (!cfg.airborne) this._footIK();
       this._skin();
       this._limitStretch(STRETCH_MAX);   // Step 12/14: 남은 사슬 경계·긴장 변이 고무줄처럼 늘어나지 않게 상한
 

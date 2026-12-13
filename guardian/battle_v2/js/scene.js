@@ -802,6 +802,7 @@
       this.shakeAmp = 0; this.shakeT = 0; this.shakeDur = 0;
       this.kickX = 0; this.kickY = 0; this.kickT = 0; this.kickDur = 0;
       this.punchAmp = 0; this.punchT = 0; this.punchDur = 0; this.punchZ = 1;
+      this.contactCam = null; this.contactZoom = 1;
       this.shakeOff.x = 0; this.shakeOff.y = 0;
       const c = this._camCenter();
       this.world.pivot.set(c.x, c.y);
@@ -843,7 +844,15 @@
       this._focusTarget = G.clamp((x - 460) * 0.5, -180, 180);
     }
 
-    update(dt) {
+    // The HUD and hitboxes stay put. Only the stage camera changes.
+    contactPush(x, y, strength, dur) {
+      if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const c = G.VIEW && G.VIEW.cam;
+      if (c && c.active && (x < c.x + c.visW*.17 || x > c.x + c.visW*.83)) return;
+      this.contactCam = {x, y, dur, elapsed:0, amount: c && c.active ? Math.min(.045,strength) : strength};
+    }
+
+    update(dt, cameraDt = dt) {
       this.time += dt;
       const t = this.time;
 
@@ -893,9 +902,26 @@
 
       /* 카메라: 줌(연출×펀치) + 흔들림 — 축은 세로 추적 카메라의 보이는 창 중심 */
       const center = this._camCenter();
+      const shot = this.contactCam;
+      let anchor = center;
+      this.contactZoom = 1;
+      if (shot) {
+        shot.elapsed += cameraDt;
+        const p = G.clamp(shot.elapsed / shot.dur, 0, 1);
+        // Ease in over 2–3 frames, then release smoothly with no cut.
+        const rise = Math.min(1,p/.18), fall = Math.min(1,(1-p)/.82);
+        this.contactZoom += shot.amount*rise*rise*(3-2*rise)*fall*fall*(3-2*fall);
+        const c = G.VIEW && G.VIEW.cam;
+        const w = c && c.active ? c.visW : G.W, h = c && c.active ? c.visH : G.H;
+        anchor = {x:G.clamp(shot.x,center.x-w*.22,center.x+w*.22),
+                  y:G.clamp(shot.y,center.y-h*.22,center.y+h*.22)};
+        if (p >= 1) this.contactCam = null;
+      }
+      const z = this.zoom * punchZ;
       this.world.pivot.set(center.x, center.y);
-      this.world.scale.set(this.zoom * punchZ);
-      this.world.position.set(center.x + shakeX, center.y + shakeY);
+      this.world.scale.set(z * this.contactZoom);
+      this.world.position.set(center.x + shakeX + (center.x-anchor.x)*(this.contactZoom-1)*z,
+        center.y + shakeY + (center.y-anchor.y)*(this.contactZoom-1)*z);
 
       // 레이어 시차
       this.skyLayer.x = -this.focus * 0.05 + Math.sin(t * 0.16) * 4;

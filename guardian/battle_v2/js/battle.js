@@ -213,6 +213,7 @@
 
       this._initActors();
       this._buildIntro();
+      this.enableDuelLab(); // 본편의 카엘 전투. 보스 기술은 상태와 캐릭터 조건으로 제한한다.
     }
 
     _initActors() {
@@ -301,6 +302,11 @@
      * 전투 조작 체계는 이 전환에서도 건드리지 않는다. */
     /* 필드에 남은 전투 요소를 모두 걷어낸다 — 재도전·로비 복귀 공통 */
     _teardownBattle() {
+      if(this.duelLab){
+        this.duelLab.active?.pFx?.destroy();
+        this.duelLab.active=null;this.duelLab.queue=null;this.duelLab.next=0;this.duelLab.finish=false;
+        this.touchGuard=false;
+      }
       this._clearOverlay();
       // Step 16: 판을 넘길 때 남은 보이스·더킹 곡선을 끊는다(다음 화면 볼륨이 흘러 보이지 않게)
       if (G.Sfx.resetMix) G.Sfx.resetMix();
@@ -883,6 +889,7 @@
       const cx = hero.x + 78 * hero.facing;
       const cy = hero.centerY;
       const heavy = idx === 2;
+      const groundedKael = hero.char && hero.char.key === 'kael' && !hero.atkAir && hero.z <= 12;
       const air = hero.z > 40 || hero.atkAir;      // 공중 공격은 내려찍는 무게로 따로 튜닝
       /* Step 34 — 캐릭터별 타격감 오버라이드(G.FEEL.charFeel)가 있으면 그 값을 먼저 쓴다.
          없으면 공통 표(G.FEEL.combo) 그대로 — 다른 네 캐릭터의 손맛은 바뀌지 않는다. */
@@ -924,13 +931,13 @@
       const sang = f >= 0 ? arcAng : Math.PI - arcAng;
       this.fx.slashStreaks(hx, cy, sang, heavy ? 10 : 5, heavy ? 1.35 : 1.0,
         heavy ? 0xffe6b0 : 0xcfe9ff, heavy ? 1.25 : 1.0);
-      this.fx.burst(hx, cy, {
+      if (!groundedKael) this.fx.burst(hx, cy, {
         color: 0x9fd6ff, core: 0xffffff, rays: heavy ? 22 : 16, length: heavy ? 210 : 155,
         width: heavy ? 9 : 7, dur: 0.19, angle: arcAng * 0.3,
       });
-      this.fx.sparkBurst(hx, cy, heavy ? 0xffe0a0 : 0xbfe4ff, heavy ? 18 : 10, heavy ? 560 : 390, arcAng,
+      if (!groundedKael) this.fx.sparkBurst(hx, cy, heavy ? 0xffe0a0 : 0xbfe4ff, heavy ? 18 : 10, heavy ? 560 : 390, arcAng,
         { tex: 'spark', spread: 0.9, speed: heavy ? 1.15 : 1.0 });
-      if (heavy) {
+      if (heavy && !groundedKael) {
         this.fx.shockRing(hero.x + 150 * f, hero.y - 8, 0x9fd6ff, 410, 0.6);
         this.fx.sparkBurst(hx, cy, 0xffd79a, 30, 620, arcAng, { tex: 'spark', spread: 1.4 });
         this.fx.groundBurst(hero.x + 170 * f, hero.y);
@@ -938,12 +945,19 @@
 
       let hits = 0;
       let critHit = false;
+      let contact = null, contactDist = Infinity;
+      const registerContact = e => {
+        if (!groundedKael) return;
+        const d = Math.abs(e.x - hero.x);
+        if (d < contactDist) { contactDist = d; contact = { x: e.x, y: e.centerY, foot: e.y, lifted: e.state === 'kaelLift' }; }
+      };
       /* 2.5D 링 타점 (Step 8) — 바라보는 정면 + 무기 리치 + 좁은 깊이 레인.
          등 뒤(G.LANE.back = 6px 허용)나 다른 깊이 레인(±48px 밖)의 적은 절대 맞지 않는다. */
       this.enemies.forEach((e) => {
         if (!e.alive || e.dying) return;
         if (G.inFront(hero.x, e.x, f, reachX) && G.inLane(e.y, hero.y, lane)) {
           hits++;
+          registerContact(e);
           if (this._hitEnemy(e, hero, cfg.dmg, cfg, idx, air)) critHit = true;
         }
       });
@@ -953,6 +967,7 @@
         if (G.inFront(hero.x, this.boss.x, f, reachX + 200) && G.inLane(this.boss.y, hero.y, G.LANE.boss)) {
           hits++;
           bossDidHit = true;
+          registerContact(this.boss);
           if (this._hitBoss(hero, cfg.dmg, cfg, idx, air)) critHit = true;
         }
       }
@@ -960,9 +975,14 @@
         // 콤보·공중·보스·크리티컬별로 히트스톱·셰이크·줌 펀치를 구분한다 (G.FEEL 기준표)
         const bossHit = bossDidHit;
         const multi = idx >= 2 && hits > 1 ? G.FEEL.multiFinisher : { stopScale: 1, shakeScale: 1, punchScale: 1 };
-        const sStop = F.stop * (bossHit ? G.FEEL.bossHit.stopScale : critHit ? G.FEEL.crit.stopScale : 1) * multi.stopScale;
-        const sShake = F.shake * (bossHit ? G.FEEL.bossHit.shakeScale : critHit ? G.FEEL.crit.shakeScale : 1) * multi.shakeScale;
+        let sStop = F.stop * (bossHit ? G.FEEL.bossHit.stopScale : critHit ? G.FEEL.crit.stopScale : 1) * multi.stopScale;
+        let sShake = F.shake * (bossHit ? G.FEEL.bossHit.shakeScale : critHit ? G.FEEL.crit.shakeScale : 1) * multi.shakeScale;
         const sPunch = (F.punch || 0) * (bossHit ? G.FEEL.bossHit.punchScale : critHit ? G.FEEL.crit.punchScale : 1) * multi.punchScale;
+        const quick = groundedKael && hero._quickChain;
+        if (quick && hero._motionSpec) {
+          sStop = hero._motionSpec.impact.stopFrames / G.KaelActions.fps;
+          sShake = hero._motionSpec.impact.shake;
+        }
         this._feel((air ? 'air-' : 'combo-') + (idx + 1), {
           stop: sStop, shake: sShake, shakeDur: F.shakeDur + (bossHit ? 0.04 : 0),
           punch: sPunch, dir: f, dirY: air ? 0.7 : (heavy ? 0.3 : 0),
@@ -970,16 +990,27 @@
         /* Step 34 — 히트스톱이 풀리는 순간의 미세 셰이크(settle). 정지가 '끊긴' 느낌 대신
            한 번 튕기고 정리되는 느낌을 준다. 값이 있는 캐릭터·타에서만 건다. */
         if (F.settle) this._pendingSettle = { amp: F.settle * (bossHit ? 1.3 : 1), dur: 0.07, dir: f };
-        this.flashImpact(heavy ? 0.4 : air ? 0.2 : (critHit ? 0.17 : 0.11));
-        if (heavy) {
+        this.flashImpact(quick ? (heavy ? .26 : .075) : heavy ? 0.4 : air ? 0.2 : (critHit ? 0.17 : 0.11));
+        if (contact) {
+          this.fx.burst(contact.x, contact.y, {
+            color: heavy ? 0xffcc80 : 0xa1dfff, core: 0xffffff, rays: heavy ? 15 : 7 + idx * 2,
+            length: heavy ? 148 : 72 + 16 * idx, width: heavy ? 7 : 4, dur: heavy ? .19 : .12, angle: sang,
+          });
+          if (heavy && !contact.lifted) {
+            this.fx.groundBurst(contact.x, contact.foot);
+            this.fx.shockRing(contact.x, contact.foot, 0xe6bc84, 285, .4);
+          }
+        } else if (heavy) {
           this.fx.shockRing(hx, cy, 0xbfe4ff, 465, 0.5);
           this.fx.sparkBurst(hx, cy, 0xd7baff, 76, 850, cfg.ang, { tex: 'spark', spread: 1.5 });
         }
         if (critHit || bossHit) {
-          this.fx.impactFrame(hx, cy, bossHit ? this.boss : null);
+          this.fx.impactFrame(contact ? contact.x : hx, contact ? contact.y : cy, bossHit ? this.boss : null);
           if (!heavy) this.flashImpact(0.2, 0xffffff);
         }
-        G.Sfx.hit(heavy || critHit);
+        if (!this._remasterContact(air?'air_combo':hero._remasterKey,contact?.x??hero.x,heavy?1.06:.94) && (!groundedKael || !G.Sfx.combatCue?.('cut',{pan:((contact?.x||hero.x)/1280-.5)*.55,gain:heavy?1.26:1}))) {
+          G.Sfx.hit(heavy || critHit);
+        }
         this.combo += hits;
         this.comboT = 2.4;
         this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
@@ -1005,6 +1036,10 @@
       const knock = air ? G.FEEL.air.knock : ((G.FEEL.combo[idx] || G.FEEL.combo[0]).knock);
       const dir = Math.sign(e.x - hero.x) || (hero.facing || 1);   // 때린 쪽 반대로 밀린다
       e.takeDamage(dmg, { crit, knock, dir });
+      if (!air && hero.char && hero.char.key === 'kael' && hero._groundRush) {
+        if (idx === 1) e.kaelLift(dir);
+        else if (idx === 2) e.kaelDrop(dir);
+      }
       this._markHit(e.x, e.centerY, crit ? 0xffe9a8 : 0xbfe4ff);   // 누가 맞았는지 즉시 보이게 (Step 10-2)
       /* Step 10-5 — 맞은 자리에 임팩트 크로스 + 별 섬광 (3타·크리티컬은 크고 밝게) */
       const heavyHit = idx >= 2;
@@ -1066,11 +1101,63 @@
       return crit;
     }
 
-    damageHero(amount, fromX) {
+    _tickGuard(dt) {
+      const h = this.kael;
+      const held = !!this.keys.f || !!this.touchGuard;
+      const fresh = held && !h._guardHeld;
+      h._guardHeld = held;
+      const ready = h.char && h.char.key === 'kael' && h.rig && h.z <= 0
+        && h.hurtT <= 0 && h.invuln <= 0 && (h.state === 'idle' || h.state === 'move')
+        && (this.phase === 'wave' || this.phase === 'boss');
+      h._guard = held && ready;
+      if(h._guard&&fresh) this._remasterCue?.('guard','_wind',h.x,.65);
+      h._parryT = h._guard ? (fresh ? .105 : Math.max(0, (h._parryT || 0) - dt)) : 0;
+      h._guardImpact = Math.max(0, (h._guardImpact || 0) - dt);
+      if (h._guard) {
+        h.vx = h.vy = 0;
+        if (h.state === 'move') h.state = 'idle';
+      }
+    }
+
+    // Ordinary, front-facing melee only. Existing dodge-only boss patterns are unchanged.
+    damageHero(amount, fromX, melee = null) {
       if (this.phase === 'victory' || this.phase === 'defeat') return;
       const kael = this.kael;
       // 성광 결계 중에는 받는 피해가 줄어든다 (리아가 앞에서 빛을 받아낸다)
       const dealt = this.coopActive > 0 ? Math.max(1, Math.round(amount * G.COOP.dmgTakenMul)) : amount;
+      if (melee && kael._guard && kael.z <= 0 && kael.invuln <= 0
+        && (kael.state === 'idle' || kael.state === 'move')
+        && (fromX - kael.x) * kael.facing >= 2) {
+        const parry = kael._parryT > 0;
+        kael._parryT = 0;
+        kael._guardImpact = parry ? .18 : .10;
+        kael._guardParry = parry;
+        const x = kael.x + kael.facing * 67, y = kael.centerY - 12;
+        if (parry) {
+          this._armKaelAction('parry');
+          melee.state = melee === this.boss ? 'idle' : 'recover';
+          melee.stateT = melee === this.boss ? 0 : -.38;
+          if (melee===this.boss) melee.stagger=.46;
+          melee.telegraph = false;
+          this._feel('parry', {stop: .074, shake: 7, shakeDur: .12, punch: .025, dir: -kael.facing});
+          if (this.kaelCinematic !== false && this.scene.contactPush) {
+            this.scene.contactPush(x, y, .105, .23);
+          }
+          this.fx.impactCross(x, y, {size: 144, angle: -.36, color: 0xffe699, dur: .2, glow: .6});
+          this.fx.burst(x,y,{color:0xffcf78, core:0xffffff, rays:13,length:110,width:5,dur:.19,angle:0});
+          if (G.Sfx.layeredCombat) this.fx.sparkBurst(x,y,0xffedaf,10,470,-Math.PI/2,{tex:'spark',spread:.65});
+          if(this.kaelRemaster) this._remasterCue('parry','_wind',x,.70);
+          if (!this._remasterContact('parry',x,1.04,.09) && !G.Sfx.combatCue?.('parry',{pan:(x/1280-.5)*.55})) G.Sfx.counter();
+        } else {
+          kael.hp = Math.max(0, kael.hp - Math.max(1, Math.round(dealt * .22)));
+          this._feel('guard', {stop: .034, shake: 3, shakeDur: .09, dir: -kael.facing});
+          this.fx.burst(x,y,{color:0x9dd7ff, core:0xe4f4ff, rays:6,length:53,width:4,dur:.12,angle:0});
+          if (!this._remasterContact('guard',x,.90,.075) && !G.Sfx.combatCue?.('guard',{pan:(x/1280-.5)*.55})) G.Sfx.hit(false);
+          if (kael.hp <= 0) { kael.state = 'dead'; this._defeat(); }
+        }
+        this.fx.popText(x, y-76, parry ? 'PARRY' : 'GUARD', {color:parry?0xffe699:0xb5e1ff, size:19, dur:.52, stroke:0x182435});
+        return parry ? 'parry' : 'guard';
+      }
       if (kael.hurt(dealt, fromX)) {
         // 피해량에 따라 가벼운 피격 / 강한 피격을 구분한다 (보스 강타는 묵직하게)
         const heavyHurt = dealt >= G.FEEL.hurt.heavyAt;
@@ -1103,6 +1190,7 @@
           stateT: +(k.stateT || 0).toFixed(3), fromX: Math.round(fromX || 0) });
       }
       if (this.dodgeFxCd > 0) return;
+      if (perfect && !this.dodgePerfectT) this._armKaelAction('perfect_dodge');
       this.dodgeFxCd = 0.32;
       const dir = k.dodgeDir || k.facing || 1;
       if (this.hud && this.hud.showDodgeSuccess) this.hud.showDodgeSuccess(k.x, k.y, dir, !!perfect);
@@ -1240,7 +1328,8 @@
       this.comboT = 2.6;
       this.kael.invuln = 1.2;
       this.kael.hp = Math.min(this.kael.hpMax, this.kael.hp + 45);
-      G.Sfx.counter();
+      if(this.kaelRemaster) this._remasterCue('counter','_wind',this.kael.x,.7);
+      if(!this._remasterContact('counter',boss.x,1.03)) G.Sfx.counter();
       this.after(0.7, () => this.scene.zoomTo(1.0, 0.6));
     }
 
@@ -1259,6 +1348,7 @@
 
     /* 캐릭터별 K 스킬 (Step 7) — 무기·이펙트·판정이 캐릭터에 맞게 움직인다 */
     useSkill1() {
+      if (this.duelLab?.active || this.kael._guard) return false;
       const h = this.kael;
       const C = this.heroChar || G.CHARS.get('kael');
       const sk = C.skill;
@@ -1270,7 +1360,7 @@
       this.cooldowns.skill1 = this.skillMax.skill1;
       h.cast();
       h.facing = h.facing || 1;
-      G.Sfx.magic();
+      if (!this._remasterCue('keeper_cleave','_wind',h.x,.89)) G.Sfx.magic();
       if (G.Sfx.playVoice && C.voice.skill) G.Sfx.playVoice(C.voice.skill, { min: 2400, chance: 0.8 });
       this.showPrompt(sk.name, C.colors.slash2, 1.0);
       const f = h.facing || 1;
@@ -1380,9 +1470,53 @@
     }
 
     /* 캐릭터별 L 궁극기 — 자기 사선 컷인 + 고유 연출 (Step 7) */
+    // 카엘 보스전 피니시. 일반 L의 연출과 재사용 대기는 유지한다.
+    _gateNova(h, spec) {
+      if (this.phase!=='boss'||h.char?.key!=='kael'||!this.boss?.alive||this.boss.dying
+        ||this.duelLab?.active||h.z>0||h.hurtT>0||h._guard||!['idle','move'].includes(h.state)
+        ||this.cooldowns.skill2>0||h.mp<40) return false;
+      const e=this.boss;
+      this._faceForAttack();
+      const pivot={x:h.x,y:h.y,f:h.facing||1};
+      h.mp-=40; this.cooldowns.skill2=13; this.skillMax.skill2=13;
+      h.state='ult';h.stateT=0;
+      const blue=Number(spec.vfx.initialColor), core=Number(spec.vfx.coreColor), ember=Number(spec.vfx.groundColor);
+      this.showPrompt(spec.label,core,1.2);
+      this.fx.rune(e.x,e.y-8,blue,185,.94);
+      if (!this._remasterCue('gate_collapse','_wind',h.x,1.01) && !G.Sfx.combatCue?.('nova_charge',{pan:(h.x/1280-.5)*.55})) G.Sfx.magic();
+      this.after(spec.frames.wind/60,()=>{
+        this.fx.gateLight(pivot.x+48*pivot.f,pivot.y-178,e.x,e.y-176);
+        this.fx.ring(e.x,e.y-13,blue,180,.36,5,.65);
+      });
+      this.after(spec.frames.impact/60,()=>{
+        if (h.state==='dead'||this.phase!=='boss'||!e.alive||e.dying) return;
+        const {reach,lane}=spec.hitbox;
+        const ok=G.inFront(pivot.x,e.x,pivot.f,reach)&&G.inLane(e.y,pivot.y,lane);
+        if(!ok){this.fx.ring(e.x,e.y-8,blue,150,.3,4,.4);return;}
+        const x=e.x,y=e.y,k=Math.round(h.atk*spec.damageScale);
+        this.fx.pillar(x,y-8,blue,660,.56,230);
+        this.fx.pillar(x,y-8,core,565,.36,75);
+        this.fx.ring(x,y-18,ember,560,.68,12,.55);
+        this.fx.shockRing(x,y-7,core,475,.56);
+        this.fx.impactCross(x,y-180,{color:core,size:285,angle:-.44,glow:.74,dur:.28});
+        this.fx.groundBurst(x,y);
+        this.fx.debris(x,y-8,24,ember,1.5);
+        this.fx.sparkBurst(x,y-67,ember,48,735,-Math.PI/2,{spread:2.7,tex:'spark'});
+        this.flashImpact(.26,core);
+        this._feel('gate-nova',{stop:.095,shake:18,shakeDur:.32,punch:.055,dirY:.95});
+        this.scene.contactPush?.(x,y-142,.128,.39);
+        if (!this._remasterContact('gate_collapse',x,1.10,.15) && !G.Sfx.combatCue?.('nova',{pan:(x/1280-.5)*.55})) G.Sfx.hit(true);
+        this.stats.damage+=k; this.combo++; this.comboT=2.6;
+        this.stats.maxCombo=Math.max(this.stats.maxCombo||0,this.combo);
+        e.takeDamage(k,{crit:true,kb:30,dir:pivot.f,gateNova:true});
+      });
+      return true;
+    }
+
     useSkill2() {
+      if (this.duelLab?.active || this.kael._guard) return false;
       const h = this.kael;
-      const C = this.heroChar || G.CHARS.get('kael');
+        const C = this.heroChar || G.CHARS.get('kael');
       const u = C.ult;
       if (this.phase !== 'wave' && this.phase !== 'boss' && this.phase !== 'bossIntro') return false;
       if (this.cooldowns.skill2 > 0 || h.mp < (u.mp || 40) || h.state === 'dead') return false;
@@ -1392,7 +1526,8 @@
       this.cooldowns.skill2 = this.skillMax.skill2;
       h.state = 'ult';
       h.stateT = 0;
-      G.Sfx.magic();
+      const remasteredUlt=this._remasterCue('keeper_ult','_wind',h.x,1.01);
+      if (!remasteredUlt) G.Sfx.magic();
       if (G.Sfx.playVoice && C.voice.ult) G.Sfx.playVoice(C.voice.ult, { min: 1200, chance: 1 });
 
       const target = this._densestTarget(true);
@@ -1401,6 +1536,7 @@
       const ty = target ? target.y : G.GROUND_Y;
       const dmg = Math.round(h.atk * (u.dmg || 3));
       const kind = u.kind;
+      const gateLight = kind === 'pillar' && C.key === 'kael' && this.kaelGateVfx !== false;
       /* Step 15 — 궁극 판정은 시전 방향·시전 자리로 고정한다(0.62초 뒤에 내려꽃는 판정이
          그사이 돌아선 방향을 따라가면 그려진 자리와 데미지가 어긋난다). */
       this.castFace = f;
@@ -1408,9 +1544,9 @@
       const lock = { facing: f, fromX: h.x };
 
       // 1) 사선 컷인 — 고른 캐릭터의 초상·이름·기술명
-      this._ultCutIn(C);
-      this.flashImpact(0.9, 0xffffff);
-      this.fx.cinematicCross();
+      this._ultCutIn(C, gateLight);
+      this.flashImpact(gateLight ? .11 : .9, gateLight ? 0x77bdff : 0xffffff);
+      if (!gateLight) this.fx.cinematicCross();
       this.scene.zoomTo(1.08, 0.20);
       this.after(0.48, () => this.scene.zoomTo(1.0, 0.42));
       if (this.boss && this.boss.alive) {
@@ -1421,7 +1557,10 @@
       // 2) 소환 마법진 — 카엘의 폭쇄는 리아가 함께 내려찍는다 (기존 연출 유지)
       this.after(0.24, () => {
         if (kind === 'pillar' && C.key === 'kael') {
-          this.fx.rune(tx - 60, ty - 20, 0xb98bff, 150, 1.0);
+          if (gateLight) {
+            this.fx.gateLight(h.x+55*f,h.centerY-24,tx,ty-160);
+            this.fx.rune(tx, ty - 9, 0x7951fe, 170, .84);
+          } else this.fx.rune(tx - 60, ty - 20, 0xb98bff, 150, 1.0);
           this._spawnLia(tx - 150, ty - 2);
         } else {
           this.fx.rune(h.x, h.y - 10, C.colors.ult, 140, 0.9);
@@ -1429,7 +1568,19 @@
       });
       // 3) 캐릭터별 궁극 연출
       this.after(0.62, () => {
-        if (kind === 'pillar') {
+        if (gateLight) {
+          this.fx.pillar(tx,ty-7,0x8250ff,640,.60,145);
+          this.fx.pillar(tx,ty-7,0xddd2ff,590,.36,48);
+          this.fx.shockRing(tx,ty-5,0xbf98ff,420,.53);
+          this.fx.groundBurst(tx,ty);
+          this.fx.debris(tx,ty-7,12,0xd1b4ff,1.15);
+          this.fx.sparkBurst(tx,ty-96,0xf0d7ff,27,640,-Math.PI/2,{tex:'spark',spread:1.25});
+          this.flashImpact(.23,0xcab0ff);
+          this._feel('ult', {stop:G.FEEL.ult.stop, shake:15, shakeDur:.24, punch:.04, dirY:.80});
+          if (this.scene.contactPush) this.scene.contactPush(tx,ty-140,.105,.32);
+          const contacts=this._skillHit(tx,ty,u.radius||280,dmg,{crit:true,color:C.colors.ult,knock:G.FEEL.ult.knock,...lock});
+          if(remasteredUlt&&contacts) this._remasterContact('keeper_ult',tx,1.06,.13);
+        } else if (kind === 'pillar') {
           this.fx.pillar(tx, ty - 10, C.colors.ult2, 680, 1.05, 240);
           this.fx.pillar(tx - 90, ty - 10, C.colors.ult, 520, 0.9, 110);
           this.fx.pillar(tx + 90, ty - 10, C.colors.ult, 520, 0.9, 110);
@@ -1474,12 +1625,16 @@
           this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch });
           this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5, ...lock });
         }
-        G.Sfx.hit(true);
+        if(!remasteredUlt) G.Sfx.hit(true);
         this.combo += 3;
         this.comboT = 2.8;
         this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
       });
       this.after(1.14, () => {
+        if (gateLight) {
+          this.fx.sparkBurst(tx,ty-42,0xac9ae8,9,170,-Math.PI/2,{spread:1.2});
+          return;
+        }
         this.fx.sparkBurst(tx, ty - 85, C.colors.ult2, 60, 780, null, { tex: 'spark' });
         this.scene.shake(18, 0.42, { dirY: 0.6 });
         this.scene.punch(0.03, 0.2);
@@ -1554,7 +1709,8 @@
       this.scene.zoomTo(1.05, 0.22);
       this.after(0.5, () => { if (this.phase === 'wave' || this.phase === 'boss') this.scene.zoomTo(1, 0.45); });
       if (P && P.voice && P.voice.ult && G.Sfx.playVoice) G.Sfx.playVoice(P.voice.ult, { min: 2600, chance: 1 });
-      G.Sfx.magic();
+      const shieldRemastered=this._remasterCue('lia_shield','_wind',kael.x,.97);
+      if(!shieldRemastered) G.Sfx.magic();
       this.showPrompt(this.coopLabel(), 0xffe9a8, 1.5);
 
       // 2) 발동 순간: 빛기둥 + 성문 빛의 결계
@@ -1567,6 +1723,7 @@
         this.fx.popText(kael.x, kael.y - 168, '성광 결계', { color: 0xffe9a8, size: 26, dur: 1.1, stroke: 0x3a2404 });
         this._spawnCoopPartner();
         this._spawnCoopShield();
+        if(shieldRemastered) this._remasterCue('lia_shield','',kael.x,1.04);
       });
       return true;
     }
@@ -1575,6 +1732,7 @@
     _endCoop() {
       this.coopLog.push({ t: +this.time.toFixed(2), kind: 'end' });
       if (this.coopLia) this.coopLia.ending = 0;
+      if(this.kael) this._remasterCue('lia_shield','_tail',this.kael.x,.80);
       if (this.kael) this.fx.ring(this.kael.x, this.kael.y - 96, 0xffd166, 250, 0.5, 5, 0.5);
     }
 
@@ -1589,6 +1747,7 @@
       const tx = target.x;
       const ty = target.centerY;
       const dir = Math.sign(target.x - hero.x) || (hero.facing || 1);
+      this._remasterCue('lia_follow','_wind',hero.x,.69);
       this.after(G.COOP.followDelay, () => {
         // 맞은 적이 그 사이 쓰러졌으면 근처에 남은 적에게 빛이 대신 꽂힌다
         let tgt = target;
@@ -1601,6 +1760,7 @@
         this.stats.damage += dmg;
         if (tgt === this.boss) tgt.takeDamage(dmg, { crit: false, kb: 12, dir });
         else tgt.takeDamage(dmg, { crit: false, color: 0xffe9a8, knock: 26, dir });
+        this._remasterContact('lia_follow',tgt.x,.86,.11);
         this.fx.slash(tx, ty - 10, {
           radius: 132, spread: 0.9, angle: -1.15, width: 13,
           color: PC.slash, color2: PC.slash2, edge: 0xffffff, dur: 0.19,
@@ -2013,7 +2173,7 @@
     }
 
     /* 궁극기 사선 컷인 — 고른 캐릭터의 초상·이름·기술명 (Step 7) */
-    _ultCutIn(C) {
+    _ultCutIn(C, compact = false) {
       if (this.cutin) { this.cutin.destroy({ children: true }); this.cutin = null; }
       const c = new PIXI.Container();
       c.zIndex = 15;
@@ -2061,6 +2221,8 @@
       this.screenC.addChild(c);
       this.cutin = c;
       this.cutT = 0;
+      this.cutHold = compact ? .22 : .85;
+      this.cutExit = compact ? .17 : .28;
     }
 
     _spawnLia(x, y) {
@@ -2200,7 +2362,7 @@
       if (this.dodgePerfectT > 0) this.dodgePerfectT = Math.max(0, this.dodgePerfectT - realDt);
 
       this._processTimers(dt);
-      this.scene.update(dt);
+      this.scene.update(dt, realDt);
 
       // 입력
       const inp = this.hud.consume();
@@ -2238,6 +2400,7 @@
       if (this.phase === 'wave' && this.timeLeft <= 0) this.enterBossPhase();
       if (this.phase === 'boss' && this.timeLeft <= 0) this._defeat('시간 초과');
 
+      this._kaelFinisherPoll();
       // 히트스톱 동안에도 입력을 수집해 해제 직후 처리한다.
       if (dt === 0) {
         if (inp.attack) this.queuedAttack = true;
@@ -2254,33 +2417,37 @@
       }
       if (this.queuedJump) { inp.jump = true; this.queuedJump = false; }
       if (this.queuedCoop) { inp.coop = true; this.queuedCoop = false; }
-      if (inp.jump) this.kael.jump();
+      if (inp.jump && !this.duelLab?.active) this.kael.jump();
       if (this.queuedAttack) { inp.attack = true; this.queuedAttack = false; }
       if (this.queuedSkill1) { inp.skill1 = true; this.queuedSkill1 = false; }
       if (this.queuedSkill2) { inp.skill2 = true; this.queuedSkill2 = false; }
       if (this.queuedDodge) { inp.dodge = true; this.queuedDodge = false; }
       if (this.queuedPotion) { inp.potion = true; this.queuedPotion = false; }
       if (inp.potion) this.usePotion();
+      this._tickGuard(dt);
+      if(this.duelLab)this._duelAdvance(dt,mx,my);
       // 조작
       if (inp.attack) this._tryAttack();
       if (this.attackBuffer > 0) {
-        this.attackBuffer -= dt;
-        this._tryAttack();
+        this.attackBuffer = Math.max(0, this.attackBuffer - dt);
+        if (this.attackBuffer > 0) this._tryAttack(true);
       }
-      if (inp.skill1) this.useSkill1();
-      if (inp.skill2) this.useSkill2();
+      if (inp.skill1 && !this.duelLab?.active) this.useSkill1();
+      if (inp.skill2 && !this.duelLab?.active) this.useSkill2();
       if (inp.coop) this.useCoop();
-      if (inp.dodge) this._tryDodge();
+      if (inp.dodge) this._tryDodge(mx, my);
 
-      if (this.autoMode !== 'manual') this._autoAI(dt);
+      if (this.autoMode !== 'manual' && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
-      if (this.autoMode !== 'manual' && !manualMove) this._autoAvoid(dt);
+      if (this.autoMode !== 'manual' && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
       else this.avoiding = false;
-      if (manualMove && this.kael.state !== 'dead') {
+      if (manualMove && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
-      } else if (this.autoMode !== 'manual' && !this.avoiding) {
+      } else if (this.autoMode === 'manual' && this.kael.state === 'move' && this.kael.char && this.kael.char.key === 'kael') {
+        this.kael.move(0, 0, dt);
+      } else if (this.autoMode !== 'manual' && !this.avoiding && !this.duelLab?.active && !this.kael._guard) {
         this._autoMove(dt);
       }
 
@@ -2322,10 +2489,11 @@
       if (this.cutin) {
         this.cutT += realDt;
         const tin = G.clamp(this.cutT / 0.18, 0, 1);
-        const tout = G.clamp((this.cutT - 0.85) / 0.28, 0, 1);
+        const hold = this.cutHold ?? .85, exit = this.cutExit ?? .28;
+        const tout = G.clamp((this.cutT - hold) / exit, 0, 1);
         this.cutin.x = -640 * (1 - G.easeOutCubic(tin)) - 320 * G.easeInCubic(tout);
-        this.cutin.alpha = (this.cutT < 0.85 ? G.clamp(this.cutT / 0.12, 0, 1) : 1 - tout);
-        if (this.cutT > 1.14) {
+        this.cutin.alpha = (this.cutT < hold ? G.clamp(this.cutT / 0.12, 0, 1) : 1 - tout);
+        if (this.cutT > hold + exit) {
           this.cutin.destroy({ children: true });
           this.cutin = null;
         }
@@ -2446,7 +2614,9 @@
             this.boss.takeDamage(dmg, { kb: 30, dir: 1 });
             tickHit = true;
           }
-          G.Sfx.slash(1.3);
+          if (this.kaelRemaster&&h.char?.key==='kael') {
+            if(tickHit) this._remasterContact('keeper_cleave',this.boss?.x??h.x+hf*140,.57,.12);
+          } else G.Sfx.slash(1.3);
           // 다단히트(0.11초 간격): 히트스톱은 0.2초에 한 번만 걸어 3초 스킬이 끊겨 보이지 않게 한다
           if (tickHit && this.time - this._skillFeelT >= G.FEEL.skillTick.minGap) {
             this._skillFeelT = this.time;
@@ -2662,33 +2832,49 @@
       if (dir) h.facing = dir >= 0 ? 1 : -1;
     }
 
-    _tryAttack() {
-      if (this.kael.state === 'dead') return;
+    _armKaelAction(kind) {
+      const id=G.KaelActions?.triggers[kind];
+      const h=this.kael, a=G.KaelActions?.actions[id];
+      if (!a?.trigger || this.kaelQuickTempo === false || (h.char?.key !== 'kael' || !h.rig)) return;
+      h._profileWindow={id,till:this.time + a.trigger.window/G.KaelActions.fps};
+    }
+    _tryAttack(fromBuffer = false) {
+      if (this.kael.state === 'dead' || this.kael._guard || this.duelLab?.active) return;
       const CI = G.COMBO_INPUT;
       if (this.kael.state === 'attack') {
         const a = this.kael.atkCfg;
         /* Step 15 — 콤보 캔슬: 입력이 대기 중이고 타격 뒤 cancel 초가 지났으면
            모션이 끝나기를 기다리지 않고 다음 타를 바로 받는다(대기 입력이 없으면 모션은 끝까지 간다). */
-        if (this.attackBuffer > 0 && this.kael.stateT >= this._cancelAt(a)) {
+        if (this.attackBuffer > 0 && this.kael.hitDone && this.kael.stateT >= this._cancelAt(a)) {
           this.kael.state = 'idle';
           this.kael.weaponGlow.alpha = 0;
           this._tryAttack();
           return;
         }
         // 공격 중 입력은 버퍼링해서 콤보로 이어진다 (게이트를 0.45 로 앞당겨 조금 일찍 눌러도 먹는다)
-        if (this.kael.stateT > a.dur * CI.gate) this.attackBuffer = CI.buffer;
+        if (!fromBuffer) {
+          if (this.kael._quickChain && this.kael.atkIdx < 2) {
+            this.attackBuffer = Math.max(CI.buffer, this._cancelAt(a) - this.kael.stateT + .045);
+          } else if (this.kael.stateT > a.dur * CI.gate) this.attackBuffer = CI.buffer;
+        }
         return;
       }
       if (this.kael.state === 'dodge' || this.kael.state === 'cast') return;
       this._faceForAttack();
-      if (this.kael.attack(this.comboStep)) {
+      const h=this.kael, w=h._profileWindow;
+      const id=w && this.time<=w.till && h.z<=12 ? w.id : null;
+      if (this.kael.attack(id ? 0 : this.comboStep, id)) {
+        if (id) {
+          h._profileWindow=null;
+          this.showPrompt(G.KaelActions.actions[id].label, id==='gate_riposte' ? 0xffdf96 : 0xa8eaff, .8);
+        }
         // 2·3타는 앞으로 미세 전진 (콤보 손맛) — 바라보는 방향으로만 (Step 10-2)
         const adv = this.kael.atkCfg.advance;
         const fwd = this.kael.facing || 1;
         // 조작(조이스틱·방향키)으로 걷는 중에는 전진을 넣지 않는다 — 스틱과 서로 당기지 않게.
         // 서 있을 때만 바라보는 방향으로 미세 전진한다.
         const steer = !!this.manualMove || Math.abs((this.hud && this.hud.joy && this.hud.joy.vx) || 0) > 0.12;
-        if (!steer) this.kael.x = G.clamp(this.kael.x + adv * fwd, 120, 1120);
+        if (!steer && !this.kael._groundRush) this.kael.x = G.clamp(this.kael.x + adv * fwd, 120, 1120);
         this.kael.obj.x = this.kael.x;
         this.comboStep = this.kael.comboStep;
         this.comboWindow = 0.62;
@@ -2706,8 +2892,10 @@
       return Math.min(base, ((a && a.dur) || 0) * CI.cancelCap);
     }
 
-    _tryDodge() {
-      if (this.kael.state === 'dead') return;
+    _tryDodge(mx = 0, my = 0) {
+      const h=this.kael;
+      if (h.state === 'dead' || (h.state === 'attack' && h._spinFinish && h.z > 0)) return;
+      if(this.duelLab?.active)return;
       const wasDodge = this.kael.state === 'dodge';
       if (this.kael.dodgeCD > 0 || this.kael.state === 'attack') {
         if (this.kael.state !== 'attack') return;
@@ -2725,7 +2913,14 @@
       } else {
         this.kael.dodge();
       }
-      if (wasDodge) return;
+      if (wasDodge || h.state !== 'dodge') return;
+      if (h.rig && h.char && h.char.key === 'kael') {
+        const len = Math.hypot(mx,my);
+        h._dodgeVector = len > .16
+          ? {x: 172*mx/len, y: 110*my/len}
+          : {x: -h.dodgeDir*h.dodgeDist, y: 0};
+        h.vx = h.vy = 0;
+      }
       // 회피가 실제로 시작된 뒤에만 퍼펙트 반격을 인정한다.
       if (this.perfectWindow && this.boss && this.boss.state === 'windup' && this.boss.kind === 'perfect') {
         this.perfectWindow = false;
@@ -2735,6 +2930,12 @@
         this.flashImpact(0.28, 0xffe7aa);
         this.fx.perfectSeal();
         G.Sfx.counter();
+      }
+      // A dodge departure has air/cloth, not a fake contact strike.
+      if(h.char?.key==='kael'){
+       if(this._remasterCue('dodge','_wind',h.x,.75)){
+          this.after(.085,()=>{if(h.state==='dodge')this._remasterContact('dodge',h.x,.74,.105);});
+       }else G.Sfx.combatCue?.('dodge',{pan:(h.x/1280-.5)*.55});
       }
       // 회피 이펙트 + 잔상
       this.fx.sparkBurst(this.kael.x - 20, this.kael.centerY, 0x9fd6ff, 10, 240, Math.PI);
@@ -3625,4 +3826,209 @@
   }
 
   G.Game = Game;
+})();
+
+/* DUEL12 EMBEDDED DATA AND MODULE */
+G.DuelSkills={"silver_rush":{"key":"1","id":"silver_rush","name":"은빛 관통","mode":"front","beats":[12],"frames":24,"reach":170,"lane":42,"damage":1.22,"motion":{"forward":142,"depth":0,"height":0},"color":12578559,"fx":"streak","texture":"blade","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":1}},"iron_wedge":{"key":"2","id":"iron_wedge","name":"철심 쐐기","mode":"front","beats":[18],"frames":29,"reach":340,"lane":29,"damage":1.55,"motion":{"forward":8,"depth":0,"height":0},"color":16760707,"fx":"wedge","texture":"metal","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[18],"followFrame":24,"weight":2}},"crescent_cast":{"key":"3","id":"crescent_cast","name":"초승달 투척","mode":"shot","beats":[6],"frames":31,"reach":590,"lane":40,"damage":1.16,"motion":{"forward":0,"depth":0,"height":0},"color":7588863,"fx":"moon","texture":"air","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":1}},"return_moon":{"key":"4","id":"return_moon","name":"돌아오는 반월","mode":"return","beats":[6],"frames":44,"reach":498,"lane":50,"damage":1.08,"motion":{"forward":0,"depth":0,"height":0},"color":12885247,"fx":"echo","texture":"glass","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":2}},"fault_seal":{"key":"5","id":"fault_seal","name":"지맥 낙인","mode":"mark","beats":[29],"frames":37,"reach":185,"lane":54,"damage":1.64,"motion":{"forward":0,"depth":0,"height":0},"color":16751701,"fx":"fault","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[29],"followFrame":35,"weight":3}},"cross_step":{"key":"6","id":"cross_step","name":"사선 섬광","mode":"front","beats":[16],"frames":26,"reach":234,"lane":42,"damage":1.33,"motion":{"forward":96,"depth":68,"height":0},"color":9109460,"fx":"diagonal","texture":"cloth","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[16],"followFrame":22,"weight":2}},"sky_split":{"key":"7","id":"sky_split","name":"하늘 가르기","mode":"rise","beats":[14],"frames":31,"reach":228,"lane":57,"damage":1.42,"motion":{"forward":77,"depth":0,"height":128},"color":10284287,"fx":"rise","texture":"wind","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[14],"followFrame":20,"weight":2}},"falling_star":{"key":"8","id":"falling_star","name":"유성 낙하","mode":"ground","beats":[31],"frames":42,"reach":172,"lane":67,"damage":1.98,"motion":{"forward":136,"depth":0,"height":176},"color":16757343,"fx":"meteor","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[31],"followFrame":37,"weight":3}},"gate_answer":{"key":"9","id":"gate_answer","name":"수문의 응답","mode":"front","beats":[12],"frames":25,"reach":305,"lane":50,"damage":1.77,"motion":{"forward":108,"depth":0,"height":0},"color":16768397,"fx":"fountain","texture":"metal","trigger":"parry","power":3,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":3}},"afterimage_turn":{"key":"0","id":"afterimage_turn","name":"잔영 역습","mode":"front","beats":[17],"frames":31,"reach":258,"lane":53,"damage":1.49,"motion":{"forward":202,"depth":0,"height":0},"color":7926783,"fx":"afterimage","texture":"cloth","trigger":"perfect_dodge","power":2,"phase":{"prepareFrame":1,"releaseFrames":[17],"followFrame":23,"weight":2}},"chain_lock":{"key":"-","id":"chain_lock","name":"봉쇄 사슬","mode":"pulse","beats":[13,28],"frames":38,"reach":286,"lane":69,"damage":1.07,"motion":{"forward":0,"depth":0,"height":0},"color":13676031,"fx":"chain","texture":"metal","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[13,28],"followFrame":34,"weight":3}},"dawn_break":{"key":"=","id":"dawn_break","name":"새벽 파쇄","mode":"mark","beats":[34],"frames":47,"reach":235,"lane":85,"damage":3.05,"motion":{"forward":32,"depth":0,"height":0},"color":16770211,"fx":"nova","texture":"stone","trigger":"free","power":4,"phase":{"prepareFrame":1,"releaseFrames":[34],"followFrame":40,"weight":4}}};
+(function(){
+const P=G.Game.prototype;
+const ease=p=>p*p*(3-2*p);
+P.enableDuelLab=function(){this.kaelRemaster=true;this.duelLab={active:null,log:[],serial:0,queue:null,next:0,finish:false};return this.duelLab;};
+P._remasterCue=function(key,phase,x,gain=1){
+ if(!this.kaelRemaster||this.kael?.char?.key!=='kael')return false;
+ const pan=G.clamp((x/1280-.5)*.68,-.42,.42);
+ const id=key+(['guard','parry','dodge','counter'].includes(key)?'_refined':'')+phase;if(!G.CombatCueData[id])return false;
+ if(!G.Sfx.combatCue(id,{pan,gain}))return false;
+ (this.remasterLog ||= []).push({key,phase,time:+this.time.toFixed(4),x,layers:G.CombatCueData[id].layers.length,gain});
+ if(this.remasterLog.length>1500)this.remasterLog.shift();
+ return true;
+};
+P._remasterContact=function(key,x,gain=1,tail=.095){
+ if(!this._remasterCue(key,'',x,gain))return false;
+ const owner=this.kael;this.after(tail,()=>{
+  if(this.kael===owner&&['boss','wave','bossIntro','victory'].includes(this.phase))
+    this._remasterCue(key,'_tail',x,gain*.78);
+ });
+ return true;
+};
+G.TrialGateCollapse={"schemaVersion":1,"id":"arcanon_gate_nova","label":"성문 붕괴","input":"X (카엘 보스전, 궁극기 재사용 대기 공유)","frames":{"wind":7,"impact":32},"hitbox":{"reach":640,"lane":80,"frontOnly":true},"damageScale":14,"vfx":{"initialColor":"0xb58cff","coreColor":"0xffeee1","groundColor":"0xff844f"}};
+P.queueKaelSkill=function(id){
+ const l=this.duelLab,h=this.kael;
+ if(!l||this.paused||this.phase!=='boss'||h.char?.key!=='kael'||!this.boss?.alive||this.boss.dying)return false;
+ if(id==='gate_collapse'){l.finish=true;return true;}
+ const s=Object.hasOwn(G.DuelSkills,id)?G.DuelSkills[id]:null;
+ if(!s)return false;
+ l.queue={id,until:this.time+.34};
+ return true;
+};
+P._kaelFinisherPoll=function(){
+ const l=this.duelLab;
+ if(l?.finish){
+   l.finish=false;
+   if(!this.paused&&this.kael.char?.key==='kael')this._gateNova(this.kael,G.TrialGateCollapse);
+ }
+};
+P._duelStart=function(s,mx,my){
+ const h=this.kael,l=this.duelLab;
+ if(!s||!l||l.active||!this.boss?.alive||this.boss.dying||(l.next||0)>this.time||this.phase!=='boss'||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
+    !['idle','move'].includes(h.state)||h.z>10||h._guard)return false;
+ const req={parry:'gate_riposte',perfect_dodge:'low_tide'}[s.trigger];
+ if(req && !(h._profileWindow?.id===req && h._profileWindow.till>=this.time))return false;
+ if(req)h._profileWindow=null;
+ const b=this.boss, f=Math.abs(mx)>.25?Math.sign(mx):h.facing||1;
+ h.facing=f;
+ const depthMove=Math.abs(my)>.1?Math.sign(my)*s.motion.depth:G.clamp((b?.y??h.y)-h.y,-s.motion.depth,s.motion.depth);
+ const markX=G.clamp(h.x+f*Math.min(380,Math.max(105,b?(b.x-h.x)*f:230)),130,1145);
+ const markY=G.clamp(h.y+G.clamp((b?.y??h.y)-h.y,-75,75),510,655);
+ l.next=this.time+Math.max(s.frames/60, [.0,.62,.78,1.08,1.38][s.power]);
+ const a=l.active={s,t:0,x:h.x,y:h.y,f,depthMove,xMark:markX,yMark:markY,
+   seen:new Set(),checked:new Set(),prevX:h.x+38*f,pFx:null,uid:++l.serial};
+ h.state='duelSkill';h.stateT=0;h.vx=h.vy=h.vz=0;h.weaponGlow.alpha=.9;
+ h._duelPose=s.fx;
+ this.showPrompt(s.name,s.color,.68);
+ l.log.push({type:'start',id:s.id,uid:a.uid,time:+this.time.toFixed(4),gate:s.trigger,cue:s.id+'_wind',tier:s.power});
+ if(['mark','ground','pulse'].includes(s.mode)){
+   const x=s.mode==='mark'?markX:s.mode==='pulse'?h.x:G.clamp(h.x+f*s.motion.forward,120,1040);
+   const y=s.mode==='mark'?markY:h.y;
+   this.fx.rune(x,y-5,s.color, s.mode==='pulse'?83:s.reach*.69,.50);
+ }
+ const breathPan=(h.x/1280-.5)*.5;
+ this._remasterCue(s.id,'_wind',h.x,.86+.055*s.power);
+ this.fx.ring(h.x+h.facing*42,h.y-5,s.color,38+s.power*17,Math.max(.12,s.beats[0]/60),s.power>=3?3:2,.42);
+ if(s.power>=3)this.fx.ring(h.x+h.facing*42,h.y-5,s.color,56+s.power*17,.28,2,.44);
+ return true;
+};
+P._duelTargets=function(){return [...this.enemies,this.boss].filter(e=>e&&e.alive&&!e.dying);};
+P._duelContact=function(a,e,sub,x,y){
+ const l=this.duelLab,s=a.s,h=this.kael;
+ const key=e===this.boss?'boss':e;
+ if(!a.targetsByBeat)a.targetsByBeat=new Map();
+ if(!a.targetsByBeat.has(sub))a.targetsByBeat.set(sub,new Set());
+ const targets=a.targetsByBeat.get(sub);
+ if(targets.has(key))return;
+ targets.add(key);
+ a.seen.add(sub);
+ const hp=e.hp;
+ e.takeDamage(Math.round(h.atk*s.damage),{kb:22,knock:78,dir:a.f,color:s.color,crit:s.fx==='nova'});
+ const applied=hp-e.hp;
+ if(applied<=0)return;
+ this.stats.damage+=applied;this.combo++;this.comboT=2.4;
+ this.stats.maxCombo=Math.max(this.stats.maxCombo||0,this.combo);
+ const tint=s.color;
+ this.fx.hitSpark(x,y,tint,1.02,.18);
+ switch(s.fx){
+   case 'streak':this.fx.speedLines(x,y,a.f,9,1.35);this.fx.slashStreaks(x,y,0,10,1.25,tint);break;
+   case 'wedge':this.fx.impactCross(x,y,{color:tint,angle:0,size:164,dur:.22,glow:.55});break;
+   case 'moon':this.fx.slash(x,y,{radius:113,spread:1.35,angle:.85,color:tint,color2:0xffffff,width:12,dur:.20,flip:a.f<0});break;
+   case 'echo':this.fx.ring(x,y,tint,sub?118:84,.26,5,.8);this.fx.speedLines(x,y,sub?-a.f:a.f,5,.87);break;
+   case 'fault':
+     for(let k=-1;k<=1;k++)this.fx.pillar(x+k*43,e.y-7,k?tint:0xfff1ce,k?156:335,k?.26:.36,k?29:70);
+     this.fx.debris(x,e.y,12,tint,.84);this.fx.shockRing(x,e.y-6,tint,155,.31);break;
+   case 'diagonal':this.fx.slashStreaks(x,y,-Math.PI/4,11,1.12,tint);this.fx.impactCross(x,y,{color:tint,angle:-.65,size:130,dur:.18});break;
+   case 'rise':this.fx.sparkBurst(x,y,tint,17,510,-Math.PI/2,{tex:'spark',spread:.45});break;
+   case 'meteor':this.fx.groundBurst(x,e.y);this.fx.shockRing(x,e.y-6,tint,220,.36);this.fx.debris(x,e.y,12,tint,1.1);break;
+   case 'fountain':this.fx.impactCross(x,y,{color:tint,angle:-.70,size:185,dur:.25,glow:.7});this.fx.pillar(x,e.y,tint,320,.35,59);break;
+   case 'afterimage':this.fx.slash(x,y,{radius:176,spread:.9,angle:.14,color:tint,color2:0xffffff,width:15,dur:.21,flip:a.f<0});this.fx.speedLines(x,y,-a.f,8,1.25);break;
+   case 'chain':
+     this.fx.ring(x,y,tint,95+sub*48,.31,7,.56);
+     this.fx.sparkBurst(x,y,tint,12,290,sub?0:Math.PI,{tex:'spark',spread:1.4});
+     for(let k=0;k<4;k++){
+       const ang=(k+.5)*Math.PI/2, dx=Math.cos(ang)*(sub?79:53),dy=Math.sin(ang)*(sub?52:34);
+       this.fx.impactCross(x+dx,y+dy,{color:tint,angle:ang,size:57+sub*15,dur:.21+.027*k,glow:.51});
+     }break;
+   case 'nova':
+     this.fx.pillar(x,e.y-8,0xff9e55,640,.59,188);
+     this.fx.pillar(x,e.y-8,0xfff4cd,585,.32,56);
+     this.fx.ring(x,e.y-8,0xff9870,470,.6,10,.51);
+     this.fx.shockRing(x,e.y-8,0xffe7b5,392,.44);
+     this.fx.sparkBurst(x,e.y-80,0xffd08f,31,660,-Math.PI/2,{tex:'spark',spread:2.10});
+     this.fx.groundBurst(x,e.y);this.fx.debris(x,e.y-6,24,tint,1.4);
+     this.fx.impactCross(x,y,{color:0xfff3de,size:240,angle:.52,dur:.34,glow:.75});
+     this.scene.contactPush?.(x,y,.12,.39);break;
+ }
+ const pan=(x/1280-.5)*.52;
+ const played=this._remasterCue(s.id,'',x,(.74+.085*s.power)*(sub?.86:1));
+ const delay=[0,.043,.066,.096,.125][s.power];
+ this.after(delay,()=>{
+   if(!['boss','victory','defeat'].includes(this.phase))return;
+   this._remasterCue(s.id,'_tail',x,.55+.105*s.power);
+   const floor=s.fx==='meteor'||s.fx==='nova'||s.fx==='fault';
+   const yy=floor?e.y-5:y+12;
+   if(s.power>=2)this.fx.ring(x,yy,tint,36+s.power*22,.15+s.power*.055,2+s.power*.5,floor?.46:.84);
+   if(s.power>=3)this.fx.debris(x,yy,3+s.power,tint,.5+s.power*.1);
+   if(s.power===4)this.fx.shockRing(x,e.y-6,0xffb987,210,.37);
+   l.log.push({type:'tail',id:s.id,uid:a.uid,beat:sub,at:+this.time.toFixed(4),cue:s.id+'_tail',position:[x,yy]});
+ });
+ this._feel('duel-'+s.id,{stop:s.fx==='nova'?.083:s.fx==='meteor'?.05:.024,shake:s.fx==='nova'?18:7,shakeDur:.19,dir:a.f,dirY:s.fx==='meteor'?.8:.18});
+ l.log.push({type:'contact',id:s.id,uid:a.uid,beat:sub,target:e===this.boss?'boss':'mob',t:+this.time.toFixed(4),hpBefore:hp,hpAfter:e.hp,damage:applied,
+    hit:[+x.toFixed(2),+y.toFixed(2)],effect:[+x.toFixed(2),+y.toFixed(2)],cue:s.id,cueRouted:!!played});
+};
+P._duelAdvance=function(dt,mx,my){
+ const l=this.duelLab,h=this.kael;if(!l)return;
+ if(l.log.length>650)l.log.splice(0,l.log.length-650);
+ if(this.phase!=='boss'||h.state==='dead'){l.active?.pFx?.destroy();l.active=null;l.queue=null;return;}
+ if(l.queue&&!l.active){if(l.queue.until<this.time){l.queue=null;}
+ else if(this._duelStart(G.DuelSkills[l.queue.id],mx,my))l.queue=null;}
+ const a=l.active;if(!a)return;
+ if(h.state!=='duelSkill'||h.hurtT>.17){if(a.pFx){a.pFx.destroy();a.pFx=null;}l.active=null;h._duelPose=null;if(h.state==='duelSkill'){h.state='idle';h.z=h.vz=0;h.weaponGlow.alpha=0;}return;}
+ const s=a.s, prev=a.t;a.t+=dt*60;
+ h.stateT=a.t/60;const k=G.clamp(a.t/s.frames,0,1);
+ const stopAt=s.mode==='ground'?s.beats[0]:s.mode==='front'?s.beats[0]:s.frames;
+ const p=ease(G.clamp(a.t/stopAt,0,1));
+ let dest=a.x+a.f*s.motion.forward*p;
+ // A thrust stops short of the defender; only the dedicated evasive move can pass it.
+ if(this.boss?.alive&&(this.boss.x-a.x)*a.f>0&&Math.abs(h.y-this.boss.y)<38) {
+   const can=a.f*(this.boss.x-a.x)-76;
+   dest=a.x+a.f*Math.min(Math.max(0,can),s.motion.forward*p);
+ }
+ h.x=G.clamp(dest,120,1040); h.y=G.clamp(a.y+p*a.depthMove,498,660);
+ const airP=G.clamp(a.t/(s.mode==='ground'?s.beats[0]:s.frames),0,1);
+ h.z=s.motion.height*Math.sin(Math.PI*airP);if(h.z<.05)h.z=0;
+ const release=s.beats[0];
+ h._duelPhase=a.t<release ? .63*G.clamp(a.t/release,0,1) : .63+.37*G.clamp((a.t-release)/(s.frames-release),0,1);
+ if(!a.checked.has('trail')&&a.t>=4){
+   a.checked.add('trail');
+   if(['streak','diagonal','afterimage'].includes(s.fx)){h.ghost(s.color,.52,.22);this.fx.speedLines(h.x,h.centerY,a.f,7,1.1);}
+ }
+ if(s.mode==='shot'||s.mode==='return'){
+   if(a.t>=s.beats[0]){
+    const q=G.clamp((a.t-s.beats[0])/(s.frames-s.beats[0]-3),0,1);
+    const returning=s.mode==='return'&&q>=.5, z=s.mode==='return'?1-Math.abs(1-2*q):q;
+    const x=a.x+a.f*(40+s.reach*z), y=a.y-154-Math.sin(z*Math.PI)*42;
+    if(!a.pFx){a.pFx=new PIXI.Graphics();this.fx.layer.addChild(a.pFx);}
+    a.pFx.clear().moveTo(x-46*a.f,y+19).quadraticCurveTo(x+16*a.f,y-43,x+5*a.f,y+15)
+      .stroke({color:s.color,width:9,alpha:.82});
+    a.pFx.circle(x,y,5).fill({color:0xffffff,alpha:.96});
+    for(const e of this._duelTargets()){
+      if(Math.abs(e.y-a.y)<=s.lane&&e.x>=Math.min(x,a.prevX)-32&&e.x<=Math.max(x,a.prevX)+32){
+        this._duelContact(a,e,returning?1:0,e.x,G.clamp(y,e.y-(e.baseH||360)*.82,e.y-38));
+      }
+    }
+    a.prevX=x;
+   }
+ }else for(const [i,beat] of s.beats.entries()){
+   if(!(prev<beat&&a.t>=beat))continue;
+   let px=s.mode==='mark'?a.xMark:h.x,py=s.mode==='mark'?a.yMark:h.y;
+   if(s.mode==='pulse'){
+     this.fx.ring(px,py-4,s.color,125+i*145,.28,6,.45);
+   }
+   if(['front','rise'].includes(s.mode)){
+     const fy=h.y-137-h.z*.56;
+     this.fx.slash(h.x+a.f*Math.min(s.reach*.47,139),fy,{radius:Math.min(170,s.reach*.75),spread:s.mode==='rise'?1.24:.76,angle:s.mode==='rise'?-1.12:.13,color:s.color,color2:0xffffff,width:13,flip:a.f<0,dur:.15});
+   }
+   for(const e of this._duelTargets()){
+     let r=s.reach;
+     if(s.mode==='pulse')r=i? s.reach: s.reach*.64;
+     const inside=['ground','mark','pulse'].includes(s.mode)
+       ? Math.abs(e.x-px)<=r && Math.abs(e.y-py)<=s.lane
+       : G.inFront(px,e.x,a.f,r)&&G.inLane(e.y,py,s.lane);
+     if(inside)this._duelContact(a,e,i,e.x,s.mode==='ground'?e.y-48:e.centerY);
+   }
+ }
+ if(k>=1){
+   if(a.pFx){a.pFx.destroy();a.pFx=null;}
+   if(!a.seen.size)l.log.push({type:'miss',id:s.id,uid:a.uid,time:+this.time.toFixed(4)});
+   h.z=h.vz=0;h.state='idle';h.stateT=0;h._duelPose=null;h.weaponGlow.alpha=0;l.active=null;
+ }
+};
 })();

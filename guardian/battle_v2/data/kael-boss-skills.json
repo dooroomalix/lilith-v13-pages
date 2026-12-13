@@ -1,0 +1,376 @@
+{
+  "silver_rush": {
+    "key": "1",
+    "id": "silver_rush",
+    "name": "은빛 관통",
+    "mode": "front",
+    "beats": [
+      12
+    ],
+    "frames": 24,
+    "reach": 170,
+    "lane": 42,
+    "damage": 1.22,
+    "motion": {
+      "forward": 142,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 12578559,
+    "fx": "streak",
+    "texture": "blade",
+    "trigger": "free",
+    "power": 1,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        12
+      ],
+      "followFrame": 18,
+      "weight": 1
+    }
+  },
+  "iron_wedge": {
+    "key": "2",
+    "id": "iron_wedge",
+    "name": "철심 쐐기",
+    "mode": "front",
+    "beats": [
+      18
+    ],
+    "frames": 29,
+    "reach": 340,
+    "lane": 29,
+    "damage": 1.55,
+    "motion": {
+      "forward": 8,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 16760707,
+    "fx": "wedge",
+    "texture": "metal",
+    "trigger": "free",
+    "power": 2,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        18
+      ],
+      "followFrame": 24,
+      "weight": 2
+    }
+  },
+  "crescent_cast": {
+    "key": "3",
+    "id": "crescent_cast",
+    "name": "초승달 투척",
+    "mode": "shot",
+    "beats": [
+      6
+    ],
+    "frames": 31,
+    "reach": 590,
+    "lane": 40,
+    "damage": 1.16,
+    "motion": {
+      "forward": 0,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 7588863,
+    "fx": "moon",
+    "texture": "air",
+    "trigger": "free",
+    "power": 1,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        6
+      ],
+      "followFrame": 12,
+      "weight": 1
+    }
+  },
+  "return_moon": {
+    "key": "4",
+    "id": "return_moon",
+    "name": "돌아오는 반월",
+    "mode": "return",
+    "beats": [
+      6
+    ],
+    "frames": 44,
+    "reach": 498,
+    "lane": 50,
+    "damage": 1.08,
+    "motion": {
+      "forward": 0,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 12885247,
+    "fx": "echo",
+    "texture": "glass",
+    "trigger": "free",
+    "power": 2,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        6
+      ],
+      "followFrame": 12,
+      "weight": 2
+    }
+  },
+  "fault_seal": {
+    "key": "5",
+    "id": "fault_seal",
+    "name": "지맥 낙인",
+    "mode": "mark",
+    "beats": [
+      29
+    ],
+    "frames": 37,
+    "reach": 185,
+    "lane": 54,
+    "damage": 1.64,
+    "motion": {
+      "forward": 0,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 16751701,
+    "fx": "fault",
+    "texture": "stone",
+    "trigger": "free",
+    "power": 3,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        29
+      ],
+      "followFrame": 35,
+      "weight": 3
+    }
+  },
+  "cross_step": {
+    "key": "6",
+    "id": "cross_step",
+    "name": "사선 섬광",
+    "mode": "front",
+    "beats": [
+      16
+    ],
+    "frames": 26,
+    "reach": 234,
+    "lane": 42,
+    "damage": 1.33,
+    "motion": {
+      "forward": 96,
+      "depth": 68,
+      "height": 0
+    },
+    "color": 9109460,
+    "fx": "diagonal",
+    "texture": "cloth",
+    "trigger": "free",
+    "power": 2,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        16
+      ],
+      "followFrame": 22,
+      "weight": 2
+    }
+  },
+  "sky_split": {
+    "key": "7",
+    "id": "sky_split",
+    "name": "하늘 가르기",
+    "mode": "rise",
+    "beats": [
+      14
+    ],
+    "frames": 31,
+    "reach": 228,
+    "lane": 57,
+    "damage": 1.42,
+    "motion": {
+      "forward": 77,
+      "depth": 0,
+      "height": 128
+    },
+    "color": 10284287,
+    "fx": "rise",
+    "texture": "wind",
+    "trigger": "free",
+    "power": 2,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        14
+      ],
+      "followFrame": 20,
+      "weight": 2
+    }
+  },
+  "falling_star": {
+    "key": "8",
+    "id": "falling_star",
+    "name": "유성 낙하",
+    "mode": "ground",
+    "beats": [
+      31
+    ],
+    "frames": 42,
+    "reach": 172,
+    "lane": 67,
+    "damage": 1.98,
+    "motion": {
+      "forward": 136,
+      "depth": 0,
+      "height": 176
+    },
+    "color": 16757343,
+    "fx": "meteor",
+    "texture": "stone",
+    "trigger": "free",
+    "power": 3,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        31
+      ],
+      "followFrame": 37,
+      "weight": 3
+    }
+  },
+  "gate_answer": {
+    "key": "9",
+    "id": "gate_answer",
+    "name": "수문의 응답",
+    "mode": "front",
+    "beats": [
+      12
+    ],
+    "frames": 25,
+    "reach": 305,
+    "lane": 50,
+    "damage": 1.77,
+    "motion": {
+      "forward": 108,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 16768397,
+    "fx": "fountain",
+    "texture": "metal",
+    "trigger": "parry",
+    "power": 3,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        12
+      ],
+      "followFrame": 18,
+      "weight": 3
+    }
+  },
+  "afterimage_turn": {
+    "key": "0",
+    "id": "afterimage_turn",
+    "name": "잔영 역습",
+    "mode": "front",
+    "beats": [
+      17
+    ],
+    "frames": 31,
+    "reach": 258,
+    "lane": 53,
+    "damage": 1.49,
+    "motion": {
+      "forward": 202,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 7926783,
+    "fx": "afterimage",
+    "texture": "cloth",
+    "trigger": "perfect_dodge",
+    "power": 2,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        17
+      ],
+      "followFrame": 23,
+      "weight": 2
+    }
+  },
+  "chain_lock": {
+    "key": "-",
+    "id": "chain_lock",
+    "name": "봉쇄 사슬",
+    "mode": "pulse",
+    "beats": [
+      13,
+      28
+    ],
+    "frames": 38,
+    "reach": 286,
+    "lane": 69,
+    "damage": 1.07,
+    "motion": {
+      "forward": 0,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 13676031,
+    "fx": "chain",
+    "texture": "metal",
+    "trigger": "free",
+    "power": 3,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        13,
+        28
+      ],
+      "followFrame": 34,
+      "weight": 3
+    }
+  },
+  "dawn_break": {
+    "key": "=",
+    "id": "dawn_break",
+    "name": "새벽 파쇄",
+    "mode": "mark",
+    "beats": [
+      34
+    ],
+    "frames": 47,
+    "reach": 235,
+    "lane": 85,
+    "damage": 3.05,
+    "motion": {
+      "forward": 32,
+      "depth": 0,
+      "height": 0
+    },
+    "color": 16770211,
+    "fx": "nova",
+    "texture": "stone",
+    "trigger": "free",
+    "power": 4,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        34
+      ],
+      "followFrame": 40,
+      "weight": 4
+    }
+  }
+}

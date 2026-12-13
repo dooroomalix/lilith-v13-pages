@@ -1,0 +1,9 @@
+.kael-controls[hidden],.kael-controls [hidden]{display:none!important}
+.kael-controls{position:fixed;z-index:12;left:50%;transform:translateX(-50%);top:max(68px,13vh);display:flex;gap:6px;align-items:flex-start;touch-action:manipulation}
+.kael-controls button{padding:5px 9px;min-height:38px;border:1px solid #8796ad;border-radius:6px;background:#111a2bed;color:#e6efff;font:600 13px/1.15 system-ui,sans-serif;white-space:nowrap;cursor:pointer;touch-action:none}
+.kael-controls button[aria-pressed=true],.kael-controls button[aria-expanded=true]{background:#34486d}
+.kael-controls button:disabled{opacity:.42;cursor:default}
+.kael-skill-list{position:absolute;top:100%;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#0c1422f3;padding:6px;margin-top:4px;border:1px solid #667c99;border-radius:7px;max-height:55vh;overflow:auto;touch-action:pan-y}
+.kael-skill-list button{touch-action:manipulation}
+@media(orientation:portrait){.kael-controls{top:54px}.kael-skill-list{max-width:95vw}}
+@media(pointer:coarse){.kael-controls button{min-height:44px}}

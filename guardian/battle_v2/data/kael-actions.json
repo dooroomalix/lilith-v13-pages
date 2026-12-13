@@ -1,0 +1,559 @@
+{
+  "schemaVersion": 1,
+  "frameRate": 60,
+  "units": {
+    "timeline": "60fps frames",
+    "arenaMotion": "legacy design pixels; simulation independent from visual skin",
+    "rotation": "radians in canonical 2D plane; weapon/free relative to grip",
+    "root.visualDownH": "normalized rig height; 1 = standing body height"
+  },
+  "combo": [
+    "rush_thrust",
+    "rising_cut",
+    "wheel_slam"
+  ],
+  "actions": {
+    "rush_thrust": {
+      "id": "rush_thrust",
+      "label": "돌진 찌르기",
+      "status": "prototype",
+      "pose": "atk1",
+      "timeline": {
+        "wind": 2,
+        "hit": 6,
+        "cancel": 8,
+        "end": 13
+      },
+      "motion": {
+        "forwardPx": 108
+      },
+      "impact": {
+        "stopFrames": 2,
+        "shake": 4
+      },
+      "tracks": {},
+      "references": [
+        "R24",
+        "R30"
+      ]
+    },
+    "rising_cut": {
+      "id": "rising_cut",
+      "label": "올려베기",
+      "status": "prototype",
+      "pose": "atk2",
+      "timeline": {
+        "wind": 2,
+        "hit": 7,
+        "cancel": 9,
+        "end": 14
+      },
+      "motion": {
+        "forwardPx": 64
+      },
+      "impact": {
+        "stopFrames": 3,
+        "shake": 7
+      },
+      "tracks": {},
+      "references": [
+        "R29"
+      ]
+    },
+    "wheel_slam": {
+      "id": "wheel_slam",
+      "label": "공중 회전 내려찍기",
+      "status": "prototype",
+      "pose": "kaelSpin",
+      "timeline": {
+        "wind": 3,
+        "hit": 21,
+        "cancel": 26,
+        "end": 29
+      },
+      "motion": {
+        "forwardPx": 42,
+        "jumpStartFrame": 4,
+        "spinStartFrame": 5,
+        "peakPx": 158,
+        "turns": 1
+      },
+      "impact": {
+        "stopFrames": 5,
+        "shake": 11
+      },
+      "tracks": {},
+      "references": [
+        "R24",
+        "R29",
+        "R30"
+      ]
+    },
+    "gate_riposte": {
+      "id": "gate_riposte",
+      "label": "성문 되받아베기",
+      "status": "prototype",
+      "pose": "authored",
+      "timeline": {
+        "wind": 3,
+        "hit": 11,
+        "cancel": 17,
+        "end": 22
+      },
+      "motion": {
+        "forwardPx": 98
+      },
+      "impact": {
+        "stopFrames": 4,
+        "shake": 8
+      },
+      "tracks": {
+        "torso.roll": [
+          [
+            0,
+            -0.12
+          ],
+          [
+            0.38,
+            -0.28
+          ],
+          [
+            0.66,
+            0.3
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "weapon.shoulder.roll": [
+          [
+            0,
+            -0.8
+          ],
+          [
+            0.39,
+            1.1
+          ],
+          [
+            0.68,
+            -1.52
+          ],
+          [
+            1,
+            -0.04
+          ]
+        ],
+        "weapon.elbow.bend": [
+          [
+            0,
+            0.8
+          ],
+          [
+            0.4,
+            1.18
+          ],
+          [
+            0.68,
+            0.2
+          ],
+          [
+            1,
+            0.24
+          ]
+        ],
+        "free.shoulder.roll": [
+          [
+            0,
+            -0.28
+          ],
+          [
+            0.38,
+            0.3
+          ],
+          [
+            0.68,
+            -0.62
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "lead.hip.roll": [
+          [
+            0,
+            -0.25
+          ],
+          [
+            0.39,
+            -0.55
+          ],
+          [
+            0.69,
+            -0.39
+          ],
+          [
+            1,
+            -0.04
+          ]
+        ],
+        "lead.knee.bend": [
+          [
+            0,
+            0.38
+          ],
+          [
+            0.4,
+            1.02
+          ],
+          [
+            0.68,
+            0.25
+          ],
+          [
+            1,
+            0.08
+          ]
+        ],
+        "root.visualDownH": [
+          [
+            0,
+            0.03
+          ],
+          [
+            0.42,
+            0.065
+          ],
+          [
+            0.69,
+            0.009
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      "trigger": {
+        "kind": "parry",
+        "window": 42
+      },
+      "damageScale": 1.12,
+      "references": [
+        "R27",
+        "R31"
+      ]
+    },
+    "low_tide": {
+      "id": "low_tide",
+      "label": "잔영 낮춰베기",
+      "status": "prototype",
+      "pose": "authored",
+      "timeline": {
+        "wind": 3,
+        "hit": 12,
+        "cancel": 17,
+        "end": 22
+      },
+      "motion": {
+        "forwardPx": 142
+      },
+      "impact": {
+        "stopFrames": 3,
+        "shake": 6
+      },
+      "tracks": {
+        "torso.roll": [
+          [
+            0,
+            0.33
+          ],
+          [
+            0.43,
+            0.53
+          ],
+          [
+            0.7,
+            0.42
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "weapon.shoulder.roll": [
+          [
+            0,
+            1.01
+          ],
+          [
+            0.39,
+            1.39
+          ],
+          [
+            0.72,
+            -0.97
+          ],
+          [
+            1,
+            -0.1
+          ]
+        ],
+        "weapon.elbow.bend": [
+          [
+            0,
+            0.65
+          ],
+          [
+            0.39,
+            0.89
+          ],
+          [
+            0.72,
+            0.13
+          ],
+          [
+            1,
+            0.24
+          ]
+        ],
+        "free.shoulder.roll": [
+          [
+            0,
+            -0.42
+          ],
+          [
+            0.41,
+            -0.74
+          ],
+          [
+            0.72,
+            0.26
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "lead.hip.roll": [
+          [
+            0,
+            -0.58
+          ],
+          [
+            0.42,
+            -0.76
+          ],
+          [
+            0.73,
+            -0.37
+          ],
+          [
+            1,
+            -0.05
+          ]
+        ],
+        "lead.knee.bend": [
+          [
+            0,
+            0.92
+          ],
+          [
+            0.42,
+            1.35
+          ],
+          [
+            0.73,
+            0.65
+          ],
+          [
+            1,
+            0.1
+          ]
+        ],
+        "root.visualDownH": [
+          [
+            0,
+            0.068
+          ],
+          [
+            0.42,
+            0.106
+          ],
+          [
+            0.73,
+            0.055
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      "trigger": {
+        "kind": "perfect_dodge",
+        "window": 48
+      },
+      "damageScale": 0.97,
+      "references": [
+        "R24",
+        "R25",
+        "R30"
+      ]
+    }
+  },
+  "registry": [
+    {
+      "id": "directional_slip",
+      "name": "방향 회피·백스텝",
+      "state": "prototype_legacy",
+      "references": [
+        "R25"
+      ]
+    },
+    {
+      "id": "guard_parry",
+      "name": "일반 막기·패링",
+      "state": "prototype_legacy",
+      "references": [
+        "R27"
+      ]
+    },
+    {
+      "id": "enemy_lift_drop",
+      "name": "적 띄우기·다운",
+      "state": "prototype_legacy",
+      "references": [
+        "R29"
+      ]
+    },
+    {
+      "id": "contact_camera",
+      "name": "패링·착지 카메라",
+      "state": "prototype_legacy",
+      "references": [
+        "R31"
+      ]
+    },
+    {
+      "id": "lumen_burst",
+      "name": "성광 폭쇄",
+      "state": "prototype_legacy",
+      "references": [
+        "R34"
+      ]
+    }
+  ],
+  "backlog": [
+    {
+      "id": "pivot_slip",
+      "name": "축바꾸기",
+      "pitch": "회피 끝에 방향을 바꾸면 발을 딛고 바라보는 쪽만 돌린다. 깊이 이동과 실제 자리 변화는 같은 데이터로 제어.",
+      "refs": [
+        "R25"
+      ],
+      "gate": "양방향 벽·터치 입력·발 미끄러짐"
+    },
+    {
+      "id": "sky_fork",
+      "name": "공중 갈림길",
+      "pitch": "띄운 뒤 점프 입력은 공중 추격, 공격 입력은 내려찍기. 같은 대상에만 한 번 연결.",
+      "refs": [
+        "R29"
+      ],
+      "gate": "공중 높이 차·공격 실패 후 착지"
+    },
+    {
+      "id": "returning_arc",
+      "name": "성문의 메아리",
+      "pitch": "첫 검광과 돌아오는 검광의 경로를 다르게. 되돌아오는 궤적을 얇게 미리 알린다.",
+      "refs": [
+        "R24",
+        "R34"
+      ],
+      "gate": "왕복 1회씩만 타격, 후방 범위와 위험 예고"
+    },
+    {
+      "id": "cross_lane",
+      "name": "틈새 가르기",
+      "pitch": "깊이 레인을 바꾼 뒤 마지막 한 타만 무겁게. 벽이나 다른 적을 통과하지 않는다.",
+      "refs": [
+        "R25",
+        "R30"
+      ],
+      "gate": "벽·깊이 판정·수동 입력 우선"
+    },
+    {
+      "id": "counterseal",
+      "name": "반전 인장",
+      "pitch": "리아의 보호 문양과 적 마법이 만나면 고정 타점에 빛이 모인다. 무조건 피해를 무효화하지 않는다.",
+      "refs": [
+        "R31",
+        "R34"
+      ],
+      "gate": "허용된 마법만, 보스 전용 규칙 유지"
+    },
+    {
+      "id": "heavy_binding",
+      "name": "무게의 고리",
+      "pitch": "다가오는 적 둘을 멈춰 세우되, 좁은 범위에 표시된 대상만 효과를 받는다.",
+      "refs": [
+        "R24",
+        "R29"
+      ],
+      "gate": "일반 적과 보스 경직 구분"
+    }
+  ],
+  "references": [
+    {
+      "id": "R24",
+      "file": "84924.mp4",
+      "observed": "돌진, 모으고 빠르게 풀리는 궤적",
+      "gap": "돌진·회전은 시험 완료. 중심을 축으로 도는 공중 선회, 연성 궤적은 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R25",
+      "file": "84925.mp4",
+      "observed": "허리를 낮춘 체중 이동과 회피",
+      "gap": "방향 회피는 시험 완료. 발을 딛고 축을 바꾸는 회피는 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R27",
+      "file": "84927(1).mp4",
+      "observed": "근접 검 충돌, 패링 직후 받아치기",
+      "gap": "패링과 연격은 시험 완료. 패링 전용 반격 모션은 이 팩에서 추가.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R29",
+      "file": "84929.mp4",
+      "observed": "상대 몸 접힘, 띄우기, 내려찍기",
+      "gap": "적 띄우기와 다운은 시험 완료. 다른 선택지인 공중 따라붙기는 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R30",
+      "file": "84930(1).mp4",
+      "observed": "빠르게 이어지는 입력과 짧고 강한 착지",
+      "gap": "빠른 3연격은 시험 완료. 이동 중 방향 전환 공격은 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R31",
+      "file": "84931(1).mp4",
+      "observed": "검이 만나는 순간 카메라·빛 강조",
+      "gap": "패링·착지 순간 확대는 시험 완료. 별도 보스 대치 연출은 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    },
+    {
+      "id": "R34",
+      "file": "84934(1).mp4",
+      "observed": "응축·이동·색이 달라지는 충돌",
+      "gap": "성광 폭쇄는 시험 완료. 적 마법과 상호 작용하는 기술은 미반영.",
+      "use": "visual reference only; no original footage, models, audio or animation copied"
+    }
+  ]
+}

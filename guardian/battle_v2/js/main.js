@@ -104,6 +104,9 @@
       }
     });
 
+    const kaelControls = G.installKaelControls(game);
+    app.ticker.add(() => kaelControls.sync());
+
     // ---- 입력 ----
     function localPos(e) {
       const r = canvas.getBoundingClientRect();
@@ -154,6 +157,10 @@
         }
         return;
       }
+      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const skill=G.KaelSkillForKey[k];
+        if (skill && game.queueKaelSkill(skill)) { e.preventDefault(); return; }
+      }
       /* Step 24 — 키보드 입력에도 그림이 눌린다 (터치 버튼과 같은 피드백) */
       const pressBtn = (key) => { if (game.hud.buttons[key]) game.hud.buttons[key].press = 0.16; };
       if (k === 'j' && !e.repeat) { game.hud.input.attack = true; pressBtn('attack'); }
@@ -179,6 +186,7 @@
     // 앱 전환·전화 수신 중 pointerup이 누락되면 조이스틱이 계속 움직이는 문제 방지.
     function releaseHeldInputs() {
       game.keys = {};
+      kaelControls.release();
       for (const [id, pos] of active) game.handlePointerUp(pos.x, pos.y, id);
       active.clear();
       // 히트스톱에 보관된 공격/스킬도 화면 복귀 후 뒤늦게 발동하지 않도록 비운다.
