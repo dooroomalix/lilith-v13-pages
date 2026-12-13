@@ -319,6 +319,7 @@
         this.duelLab.active?.pFx?.destroy();
         this.duelLab.active=null;this.duelLab.queue=null;this.duelLab.next=0;this.duelLab.finish=false;
         this.touchGuard=false;
+        this._kaelDuelPace=null;
       }
       this._clearOverlay();
       // Step 16: 판을 넘길 때 남은 보이스·더킹 곡선을 끊는다(다음 화면 볼륨이 흘러 보이지 않게)
@@ -1118,7 +1119,9 @@
 
     _tickGuard(dt) {
       const h = this.kael;
-      const held = !!this.keys.f || !!this.touchGuard;
+      const physicalHold = !!this.keys.f || !!this.touchGuard;
+      if(!physicalHold) h._guardComboConsumed=false;
+      const held = physicalHold && !h._guardComboConsumed;
       const fresh = held && !h._guardHeld;
       h._guardHeld = held;
       const ready = h.char && h.char.key === 'kael' && h.rig && h.z <= 0
@@ -2435,7 +2438,7 @@
       }
       if (this.queuedJump) { inp.jump = true; this.queuedJump = false; }
       if (this.queuedCoop) { inp.coop = true; this.queuedCoop = false; }
-      if (inp.jump && !this.duelLab?.active && !this._kaelUltLocked() && !this._parkJump(mx)) this.kael.jump();
+
       if (this.queuedAttack) { inp.attack = true; this.queuedAttack = false; }
       if (this.queuedSkill1) { inp.skill1 = true; this.queuedSkill1 = false; }
       if (this.queuedSkill2) { inp.skill2 = true; this.queuedSkill2 = false; }
@@ -2443,24 +2446,36 @@
       if (this.queuedPotion) { inp.potion = true; this.queuedPotion = false; }
       if (inp.potion) this.usePotion();
       this._tickGuard(dt);
+      // An existing air-dash strike keeps priority. Holding guard and pressing jump+attack is the finisher input.
+      let parkAttack=false, linkedAttack=false;
+      const guardingKael = !!(this.phase==='boss' && this.kael.char?.key==='kael' && this.kael._guard);
+      if (guardingKael && inp.jump) this.kael._guardJumpUntil=this.time+.32;
+      if (!guardingKael) this.kael._guardJumpUntil=0;
+      const bufferedGuardJump=guardingKael && (this.kael._guardJumpUntil||0)>this.time;
+      if (inp.attack) {
+        parkAttack=this._parkAttack();
+        linkedAttack=!parkAttack&&this._tryKaelCombination(mx,my,inp.jump||bufferedGuardJump);
+        if(linkedAttack && bufferedGuardJump) this.kael._guardJumpUntil=0;
+      }
+      if (inp.jump && !guardingKael && !linkedAttack && !parkAttack && !this.duelLab?.active && !this._kaelUltLocked() && !this._parkJump(mx)) this.kael.jump();
       this._kaelFinisherPoll();
       if(this.duelLab)this._duelAdvance(dt,mx,my);
       // 조작
-      if (inp.attack && !this._parkAttack()) this._tryAttack();
+      if (inp.attack && !linkedAttack && !parkAttack) this._tryAttack();
       if (this.attackBuffer > 0) {
         this.attackBuffer = Math.max(0, this.attackBuffer - dt);
         if (this.attackBuffer > 0) this._tryAttack(true);
       }
-      if (inp.skill1 && !this.duelLab?.active) this.useSkill1();
-      if (inp.skill2 && !this.duelLab?.active) this.useSkill2();
+      if (this.kael.char?.key!=='kael' && inp.skill1 && !this.duelLab?.active) this.useSkill1();
+      if (this.kael.char?.key!=='kael' && inp.skill2 && !this.duelLab?.active) this.useSkill2();
       if (inp.coop) this.useCoop();
       if (inp.dodge && !this._parkDash(mx,my)) this._tryDodge(mx, my);
 
       const kaelUlt=this._kaelUltLocked();
-      if (this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
       if (this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
       else this.avoiding = false;
+      if (!inp.attack && !inp.dodge && !inp.jump && this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.avoiding && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       if (manualMove && !kaelUlt && !this.kael._parkFx && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
@@ -3177,6 +3192,41 @@
       this.avoiding = A.hold;
     }
 
+    _tryKaelCombination(mx,my,jump) {
+      const h=this.kael, l=this.duelLab;
+      if (!h || !l || h.char?.key!=='kael' || h.hp<=0 || l.active || this._kaelUltLocked()
+          || this.kaelSkillActive>0 || this.time<(l.next||0) || !['idle','move','attack','dodge'].includes(h.state)
+          || (h.state==='attack' && (!h.hitDone || !h.atkCfg || h.stateT<this._cancelAt(h.atkCfg)))) return false;
+      const w=h._profileWindow;
+      const counter=this.phase==='boss'&&w&&w.till>=this.time
+        ? ({gate_riposte:'gate_answer',low_tide:'afterimage_turn'})[w.id] : null;
+      if(h.state==='dodge'&&!counter)return false;
+      const enemy=this._autoTarget()?.e;
+      const targetDir=Math.sign((enemy?.x??h.x)-h.x)||(h.facing||1);
+      const sx=Math.abs(mx)>=.43?Math.sign(mx):0, sy=Math.abs(my)>=.43?Math.sign(my):0;
+      const direction=sx&&sy?'diagonal':sy<0?'high':sy>0?'low':sx===targetDir?'forward':sx?'back':null;
+      const id=G.kaelComboSelection?.({counter,guard:h._guard,air:!h._guard&&(h.z>12||jump),
+        down:sy>0||h.vz<0,back:sx===-targetDir,direction,jump,chain:this.comboStep>0&&this.comboWindow>0});
+      if (id==='legacy_skill1'||id==='legacy_skill2') {
+        if(!enemy||!h._guard||!['idle','move'].includes(h.state)||!['wave','boss'].includes(this.phase))return false;
+        h._guard=false;
+        const ok=id==='legacy_skill1'?this.useSkill1():this.useSkill2();
+        if(!ok){h._guard=true;return false;}
+        h._guardComboConsumed=true;h._parryT=0;this.attackBuffer=0;
+        return true;
+      }
+      if(!id || (this.phase==='wave'&&!G.KaelWaveSkills.includes(id))
+        || (id==='gate_collapse'&&(this.cooldowns.skill2>0||h.mp<40||h.z>0)))return false;
+      if(!this.queueKaelSkill(id))return false;
+      if(h._guard){h._guardComboConsumed=true;h._guard=false;h._parryT=0;}
+      if(h.state==='attack'||h.state==='dodge'){h.state='idle';h.weaponGlow.alpha=0;}
+      if(targetDir)h.facing=targetDir;
+      // Overwrite steering only for this chosen action, so a back-step combo still strikes towards its opponent.
+      l.queue.aim=targetDir;
+      this.attackBuffer=0;
+      return true;
+    }
+
     _autoTarget() {
       const h = this.kael;
       const w = h._profileWindow;
@@ -3198,9 +3248,10 @@
 
     _autoAI(dt) {
       const t = this._autoTarget(), h = this.kael;
+      if(t?.boss && this._autoBossBeat(t))return;
       if (!t?.inRange || h.state === 'dead' || h.state === 'attack' || h.state === 'cast' || h.state === 'dodge') return;
       if (t.dx) h.facing = Math.sign(t.dx);
-      const closeTarget = Math.abs(t.dx) < 330;
+      const closeTarget = !(t.boss && h.char?.key==='kael') && Math.abs(t.dx) < 330;
       if (closeTarget && this.cooldowns.skill1 <= 0 && h.mp >= 30) {
         this.useSkill1();
         if (h.state === 'cast' || h.state === 'attack') return;
@@ -3216,7 +3267,38 @@
           this.useCoop();
         }
       }
-      if (this.atkCD <= 0) this._tryAttack(false, t.e);
+      if (this.atkCD <= 0 && !this._autoBossLink(t)) this._tryAttack(false, t.e);
+    }
+
+    _autoBossBeat(t) {
+      const h=this.kael,b=t.e;
+      if(!h.rig||h.char?.key!=='kael'||!['idle','move'].includes(h.state)||h.z>12)return false;
+      const pace=this._kaelDuelPace??=( { next:0, beat:0, until:0, link:0 } );
+      if(b.state!=='idle'){pace.until=0;return false;}
+      if(pace.until>this.time)return true;
+      if(h._profileWindow?.till>=this.time || this.time<pace.next || !t.inRange || b.stagger>.05 || b.state!=='idle')return false;
+      pace.next=this.time+2.55;pace.until=this.time+.24;pace.beat++;
+      const f=Math.sign(t.dx)||h.facing||1, side=Math.sign(580-h.y)||(pace.beat%2?1:-1);
+      const cycle=(pace.beat-1)%3;
+      pace.vx=cycle===0?-f*155:cycle===1?f*108:-f*48;
+      pace.vy=cycle===1?0:side*(cycle===2?150:82);
+      return true;
+    }
+
+    _autoBossLink(t) {
+      if(!t.boss||this.kael.char?.key!=='kael'||!this.duelLab||t.e.state==='windup'||this.time<(this.duelLab.next||0))return false;
+      const h=this.kael,w=h._profileWindow;
+      const gap=Math.abs(t.dx),depth=Math.abs(t.dy);
+      const counter=w?.till>=this.time&&(w.id==='gate_riposte'?'gate_answer':w.id==='low_tide'?'afterimage_turn':null);
+      const pace=this._kaelDuelPace;
+      if(!counter&&(!pace||pace.beat<1||pace.link>=pace.beat||t.e.stagger<=0&&t.e.state!=='recover'))return false;
+      const variants=gap>245?['crescent_cast','return_moon','iron_wedge']:gap<147?['wheel_impact','chain_lock','falling_star']:['silver_rush','cross_step','sky_split'];
+      const id=counter||variants[(pace.beat-1)%variants.length];
+      const spec=G.DuelSkills[id];
+      if(!spec || depth>spec.lane || gap>spec.reach+spec.motion.forward+26 || !this.queueKaelSkill(id))return false;
+      this.duelLab.queue.aim=Math.sign(t.dx)||h.facing||1;
+      if(pace)pace.link=pace.beat;
+      return true;
     }
 
     _autoMove(dt) {
@@ -3229,7 +3311,12 @@
       // Do not keep issuing outward movement against a hard wall; align depth or face the live target.
       if ((h.x <= 120.5 && vx < 0) || (h.x >= 1039.5 && vx > 0)) vx = 0;
       const dy = G.clamp(t.e.y, 492, 664) - h.y;
-      const vy = Math.abs(dy) > 12 ? Math.sign(dy) * 95 : 0;
+      let vy = Math.abs(dy) > 12 ? Math.sign(dy) * 95 : 0;
+      const pace=this._kaelDuelPace;
+      if(t.boss&&pace?.until>this.time&&t.e.state==='idle'&&['idle','move'].includes(h.state)){
+        vx=pace.vx;vy=pace.vy;
+        if((h.x<=120.5&&vx<0)||(h.x>=1039.5&&vx>0))vx=0;
+      }
       h.move(vx, vy, dt);
       if (dir && h.state !== 'cast' && h.state !== 'ult' && h.state !== 'attack' && h.state !== 'dodge') h.facing = dir;
     }
@@ -3893,8 +3980,9 @@ P._kaelFinisherPoll=function(){
 };
 P._duelStart=function(s,mx,my){
  const h=this.kael,l=this.duelLab;
+ const airLink=s && ['wheel_impact','falling_star','sky_split'].includes(s.id);
  if(!s||!l||l.active||this._kaelUltLocked()||this.kaelSkillActive>0||!['boss','wave'].includes(this.phase)||!this._kaelSkillEnemies().length||(l.next||0)>this.time||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
-    !['idle','move'].includes(h.state)||h.z>10||h._guard)return false;
+    !['idle','move'].includes(h.state)||(!airLink&&h.z>10)||h._guard)return false;
  const req={parry:'gate_riposte',perfect_dodge:'low_tide'}[s.trigger];
  if(req && !(h._profileWindow?.id===req && h._profileWindow.till>=this.time))return false;
  if(req)h._profileWindow=null;
@@ -3905,7 +3993,7 @@ P._duelStart=function(s,mx,my){
  const markX=G.clamp(h.x+f*Math.min(380,Math.max(105,b?(b.x-h.x)*f:230)),130,1145);
  const markY=G.clamp(h.y+G.clamp((b?.y??h.y)-h.y,-75,75),510,655);
  l.next=this.time+Math.max(s.frames/60, [.0,.62,.78,1.08,1.38][s.power]);
- const a=l.active={s,t:0,x:h.x,y:h.y,f,depthMove,xMark:markX,yMark:markY,
+ const a=l.active={s,t:0,x:h.x,y:h.y,z0:Math.max(0,h.z||0),f,depthMove,xMark:markX,yMark:markY,
    seen:new Set(),checked:new Set(),prevX:h.x+38*f,pFx:null,uid:++l.serial};
  h.state='duelSkill';h.stateT=0;h.vx=h.vy=h.vz=0;h.weaponGlow.alpha=.9;
  h._duelPose=s.fx;
@@ -4001,7 +4089,7 @@ P._duelAdvance=function(dt,mx,my){
   return;
  }
  if(l.queue&&!l.active){if(l.queue.until<this.time){l.queue=null;}
- else if(l.queue.id!=='gate_collapse'&&this._duelStart(G.DuelSkills[l.queue.id],mx,my))l.queue=null;}
+ else if(l.queue.id!=='gate_collapse'&&this._duelStart(G.DuelSkills[l.queue.id],l.queue.aim??mx,my))l.queue=null;}
  const a=l.active;if(!a)return;
  if(h.state!=='duelSkill'||h.hurtT>.17){if(a.pFx){a.pFx.destroy();a.pFx=null;}l.active=null;h._duelPose=null;if(h.state==='duelSkill'){h.state='idle';h.z=h.vz=0;h.weaponGlow.alpha=0;}return;}
  const s=a.s, prev=a.t;a.t+=dt*60;
@@ -4016,7 +4104,7 @@ P._duelAdvance=function(dt,mx,my){
  }
  h.x=G.clamp(dest,120,1040); h.y=G.clamp(a.y+p*a.depthMove,498,660);
  const airP=G.clamp(a.t/(s.mode==='ground'?s.beats[0]:s.frames),0,1);
- h.z=s.motion.height*Math.sin(Math.PI*airP);if(h.z<.05)h.z=0;
+ h.z=Math.max(s.motion.height*Math.sin(Math.PI*airP),a.z0*(1-airP));if(h.z<.05)h.z=0;
  const release=s.beats[0];
  const poseContact=s.fx==='wheel'?.75:.63;
  h._duelPhase=a.t<release ? poseContact*G.clamp(a.t/release,0,1) : poseContact+(1-poseContact)*G.clamp((a.t-release)/(s.frames-release),0,1);

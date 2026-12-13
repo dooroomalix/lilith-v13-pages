@@ -762,7 +762,7 @@
     _hitCircle(key, x, y, pad) {
       const b = this.buttons[key];
       const g = this.gBtn[key];
-      if (!b || !g) return false;
+      if (!b || !g || ((key === 'skill1' || key === 'skill2') && this._usesComboControls())) return false;
       const p = this._local(g, x, y);
       return G.dist(p.x, p.y, b.x, b.y) <= b.r + (pad || 0);
     }
@@ -832,8 +832,12 @@
       return !!(ch && ch.key === 'kael' && G.Assets.tex.uiSkillReady);
     }
 
+    _usesComboControls() { return this.game?.kael?.char?.key === 'kael'; }
+
     _drawButtons() {
       const b = this.buttons;
+      const legacySkills = !this._usesComboControls();
+      this.gBtn.skill1.visible = this.gBtn.skill2.visible = legacySkills;
       const t = performance.now() / 1000;
       Object.keys(this.btnGfx || {}).forEach((k) => this.btnGfx[k].clear());
 
@@ -889,13 +893,14 @@
         A2.sprite.height = d;
         return true;
       };
-      const hasAttack = art('attack', tex.uiAttackNormal, tex.uiAttackPressed, b.attack.press > 0.02);
-      const hasJump = art('jump', tex.uiJumpNormal, tex.uiJumpPressed, b.jump.press > 0.02);
-      const hasDodge = art('dodge', tex.uiDodgeReady, tex.uiDodgeReady, false);
-      /* Step 28 — 회피 재사용 대기: 준비 그림에 어두운 틴트 + 가운데 모래시계 표식 (그림은 바꾸지 않는다) */
+      const hasAttack = art('attack', tex.uiGateAttack || tex.uiAttackNormal, tex.uiGateAttackPressed || tex.uiAttackPressed || tex.uiGateAttack || tex.uiAttackNormal, b.attack.press > 0.02);
+      const hasJump = art('jump', tex.uiGateJump || tex.uiJumpNormal, tex.uiGateJumpPressed || tex.uiJumpPressed || tex.uiGateJump || tex.uiJumpNormal, b.jump.press > 0.02);
       const dodgeCdOn = ((kaelC && kaelC.dodgeCD) || 0) > 0;
+      const dodgeState = (dodgeCdOn && tex.uiGateDodgeCool) || tex.uiGateDodge || tex.uiDodgeReady;
+      const hasDodge = art('dodge', dodgeState, dodgeCdOn ? dodgeState : tex.uiGateDodgePressed || dodgeState, b.dodge.press > 0.02);
+      // The original cooldown tile already darkens the frame; overlay the single existing time mark.
       const dArt = this.artBtns && this.artBtns.dodge;
-      if (dArt && dArt.sprite && dArt.sprite.texture) dArt.sprite.tint = dodgeCdOn ? 0x707880 : 0xffffff;
+      if (dArt && dArt.sprite && dArt.sprite.texture) dArt.sprite.tint = dodgeCdOn && !tex.uiGateDodgeCool ? 0x707880 : 0xffffff;
       if (this.dodgeMark) {
         const showMark = dodgeCdOn && dArt && dArt.sprite.visible && !!this.dodgeMark.texture;
         this.dodgeMark.visible = !!showMark;
@@ -959,9 +964,9 @@
         const g = this.btnGfx[key];
         const press = btn.press > 0 ? 1 - btn.press / 0.16 : 0;
         const r = btn.r * (1 - press * 0.06);
-        g.circle(btn.x, btn.y, r + 7).fill({ color, alpha: 0.10 });
-        g.circle(btn.x, btn.y, r + 3).stroke({ width: 1.2, color, alpha: 0.35 });
         if (!plain) {
+          g.circle(btn.x, btn.y, r + 7).fill({ color, alpha: 0.10 });
+          g.circle(btn.x, btn.y, r + 3).stroke({ width: 1.2, color, alpha: 0.35 });
           g.circle(btn.x, btn.y, r).fill({ color: 0x061424, alpha: 0.82 });
           g.circle(btn.x, btn.y, r * .74).fill({ color, alpha: press * .22 });
           g.circle(btn.x, btn.y, r).stroke({ width: 2.4, color, alpha: 0.9 });
@@ -982,7 +987,7 @@
         ]).fill({ color: 0xffffff, alpha: 0.96 });
         g.moveTo(x - 22 * s, y + 8 * s).lineTo(x - 8 * s, y + 22 * s).stroke({ width: 4 * s, color: 0xffffff, alpha: 0.96 });
         g.circle(x - 20 * s, y + 22 * s, 3.2 * s).fill({ color: 0xffffff, alpha: 0.9 });
-      }, !hasAttack);
+      }, hasAttack);
       ring(b.skill1, 'skill1', 0x5fb6ff, (btn, r, g) => {
         const x = btn.x, y = btn.y, s = r / 41;
         for (let i = 0; i < 3; i++) {
@@ -1018,9 +1023,11 @@
         g.moveTo(x-20*s,y+8*s).lineTo(x-20*s,y-10*s).lineTo(x-8*s,y-20*s).stroke({width:2.3*s,color:0xd8baff,alpha:.8});
         g.moveTo(x+20*s,y+8*s).lineTo(x+20*s,y-10*s).lineTo(x+8*s,y-20*s).stroke({width:2.3*s,color:0xd8baff,alpha:.8});
       });
+      const priorJumpGlyph = this._textCache.jumpGlyph;
+      if (priorJumpGlyph) priorJumpGlyph.visible = !hasJump;
       ring(b.jump, 'jump', 0x91caff, (btn, r, g) => {
         this._text('jumpGlyph', '↑', G.style({fontSize:32,fill:0xe2f2ff,fontWeight:'900'}), this.gBtn.jump).position.set(btn.x-12,btn.y-23);
-      }, !hasJump);
+      }, hasJump);
       ring(b.potion, 'potion', 0x7df1aa, (btn, r, g) => {
         g.roundRect(btn.x - 10, btn.y - 12, 20, 25, 5).fill({color:0x9fffe0,alpha:.85});
         g.roundRect(btn.x - 8, btn.y - 3, 16, 13, 3).fill({color:0x19b987,alpha:.95});
@@ -1036,7 +1043,7 @@
         g.stroke({ width: 3.2 * s, color: 0xffffff, alpha: 0.92 });
         g.poly([x + 9 * s, y - 12 * s, x + 16 * s, y - 6 * s, x + 6 * s, y - 3 * s])
           .fill({ color: 0xffffff, alpha: 0.92 });
-      }, !hasDodge);
+      }, hasDodge);
 
       // 협동(리아 · 성광 협공) — 게이지 링은 btnFx 에서 매 프레임 그린다
       const g = this.btnGfx.coop;

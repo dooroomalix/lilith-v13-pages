@@ -1,5 +1,15 @@
 /* assets.js : 이미지 로딩 + 스프라이트 시트 애니메이션 + 절차적 텍스처(그림자/할로/안개/빛줄기 등) */
 (function () {
+  // Original GateUI B assets. Missing optional art must never delay or prevent game boot.
+  const GATE_UI = {
+    uiGateAttack: 'assets/ui/gateui-b/attack-ready.svg',
+    uiGateAttackPressed: 'assets/ui/gateui-b/attack-pressed.svg',
+    uiGateDodge: 'assets/ui/gateui-b/dodge-ready.svg',
+    uiGateDodgePressed: 'assets/ui/gateui-b/dodge-pressed.svg',
+    uiGateDodgeCool: 'assets/ui/gateui-b/dodge-cooldown.svg',
+    uiGateJump: 'assets/ui/gateui-b/jump-ready.svg',
+    uiGateJumpPressed: 'assets/ui/gateui-b/jump-pressed.svg',
+  };
   const IMAGES = {
     bg: 'assets/bg_gate.webp',
     portraitKael: 'assets/portrait_kael.webp',
@@ -96,6 +106,10 @@
       const prog = onProgress || (() => {});
       this.total = Object.keys(IMAGES).length + 6 + ANIM_CRITICAL.length + 1;
       const jobs = Object.entries(IMAGES).map(([key, path]) => this._loadOne(key, path, prog));
+      this.total += Object.keys(GATE_UI).length;
+      for (const [key, path] of Object.entries(GATE_UI)) {
+        jobs.push(this._loadOne(key, path, prog).catch(() => { this.loaded++; prog(this.loaded / this.total); }));
+      }
       jobs.push(this._loadMeta(prog));
       await Promise.all(jobs);
       await Promise.all(ANIM_CRITICAL.map((k) => this._loadAnim(k, prog)));
