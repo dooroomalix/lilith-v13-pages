@@ -32,7 +32,7 @@ for y in range(h):
  for x in range(w):
   u=(x-w*.5)/(w*.68); v=(y-h*.44)/(h*.71)
   mp[x,y]=int(max(0,min(150,103*(u*u+v*v))))
-filter_audio='highpass=f=38,volume=-2dB,afade=t=in:st=0:d=0.7,afade=t=out:st=8.2:d=1.8'
+filter_audio='highpass=f=38,volume=0.7dB,afade=t=in:st=0:d=0.7,afade=t=out:st=8.2:d=1.8'
 cmd=['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{h}','-r',str(fps),'-i','-','-ss','11.65','-i',str(Path(sys.argv[1]).resolve()),'-t',str(dur),'-af',filter_audio,'-c:v','libx264','-crf','26','-maxrate','360k','-bufsize','480k','-preset','medium','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-movflags','+faststart',str(O/'opening.mp4')]
 proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
 for f in range(fps*dur):

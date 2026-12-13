@@ -210,7 +210,9 @@
 
     // 리소스와 본편 인스턴스가 준비된 뒤에만 티저를 표시한다.
     // 기존 자동 스크린샷 QA는 capture=1로 원래 진입 화면을 유지한다.
-    if (!capture && typeof G.mountOpeningTeaser==='function') {
+    const fromTeaser = new URLSearchParams(location.search).get('entry')==='after-teaser';
+    if (!capture && fromTeaser && game.introC) game._dismissIntro();
+    if (!capture && !fromTeaser && typeof G.mountOpeningTeaser==='function') {
       openingInputLocked = true;
       G.mountOpeningTeaser(() => {
         openingInputLocked = false;

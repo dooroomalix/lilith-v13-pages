@@ -5,6 +5,8 @@ const main=fs.readFileSync(path.join(home,'js','main.js'),'utf8');
 assert.ok(main.indexOf('await G.Assets.load')<main.indexOf('G.mountOpeningTeaser(()'));
 assert.ok(main.indexOf('new G.Game(app)')<main.indexOf('G.mountOpeningTeaser(()'));
 assert.ok(main.includes('if (game.introC) game._dismissIntro()'));
+assert.ok(main.includes("get('entry')==='after-teaser'"));
+assert.ok(main.includes('!capture && !fromTeaser && typeof G.mountOpeningTeaser'));
 class El {
  constructor(){this.events={};this.hidden=true;this.attrs={};this.classList={add:()=>{}};}
  addEventListener(k,fn){(this.events[k]??=[]).push(fn)}
@@ -29,7 +31,8 @@ async function test(reject=false){
   assert.match(ids['opening-status'].textContent,/재생하지 못했어요/);
  }else{
   v.fire('playing');a.fire('click');assert.equal(v.muted,false);
-  assert.equal(entered,0);v.ended=true;v.fire('ended');
+  assert.equal(entered,0);v.ended=true;v.currentTime=10;v.fire('ended');
+  assert.equal(a.hidden,false);a.fire('click');assert.equal(v.currentTime,0);assert.equal(v.muted,false);
   assert.equal(entered,0,'ending waits for touch');
  }
  root.fire('click');

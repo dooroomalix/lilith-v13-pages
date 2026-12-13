@@ -43,7 +43,7 @@
       finish(e);
     }
     function audioLabel() {
-      audio.textContent = video.muted ? 'BGM 켜기' : 'BGM 끄기';
+      audio.textContent = video.ended ? 'BGM 켜고 다시 보기' : video.muted ? 'BGM 켜고 처음부터' : 'BGM 끄기';
       audio.setAttribute('aria-pressed', String(!video.muted));
     }
     root.hidden = false;
@@ -55,10 +55,13 @@
     audio.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
       if (leaving) return;
-      video.muted = !video.muted;
+      const replay=video.ended || video.muted;
+      video.muted=!replay;
+      if (replay) {
+        try { video.currentTime=0; } catch(_) {}
+        video.play()?.catch(unavailable);
+      }
       audioLabel();
-      const p=video.ended?null:video.play();
-      p?.catch(unavailable);
     });
     enter.focus({ preventScroll: true });
     document.addEventListener('keydown', onKey, true);
@@ -71,12 +74,12 @@
       if (leaving) return;
       stopLoading();
       status.textContent='화면을 터치해 카엘의 이야기를 시작하세요.';
-      audio.hidden=true;
+      audio.hidden=false; audioLabel();
     });
     video.addEventListener('error', unavailable);
     status.textContent='화면을 터치하면 바로 본편으로 넘어가요.';
     timer=setTimeout(unavailable,7000);
-    video.src='media/opening.mp4?v=736';
+    video.src='media/opening.mp4?v=737';
     try { video.play()?.catch(unavailable); } catch (_) { unavailable(); }
   };
 })();
