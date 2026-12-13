@@ -402,7 +402,7 @@
       ],
       "weight": 3
     },
-    "poseSource": "Kael Action Pack v1 / kaelSpin → 별도 슬롯. 기존 J 3타는 atk3 유지.",
+    "poseSource": "Kael Action Pack v1 / kaelSpin. J 3타와 같은 회전 동작의 별도 바로가기이며, 이 슬롯은 29F 타격이다.",
     "audioSource": "기존 공중 회전 내려찍기 콤보 3타의 다층 전·중·후 원음"
   }
 }
