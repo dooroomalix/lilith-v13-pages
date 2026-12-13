@@ -154,6 +154,8 @@
       this.dodgePerfectT = 0;
       this.dodgeLog = [];
       this.keys = {};
+      this.kaelParkour=true;
+      this.parkourLog=[];
       this.waveIndex = -1;
       this.waveQueue = [];
       this.atkCD = 0;
@@ -884,6 +886,7 @@
     }
 
     heroStrike(hero, cfg, idx = 0) {
+      if(this.kaelParkour&&hero._parkStrike)return this._parkHit(hero);
       const near = this._nearestEnemy();
       const reachDist = near ? G.clamp(Math.abs(near.x - hero.x) * 0.55, 110, 260) : 170;
       const cx = hero.x + 78 * hero.facing;
@@ -2417,7 +2420,7 @@
       }
       if (this.queuedJump) { inp.jump = true; this.queuedJump = false; }
       if (this.queuedCoop) { inp.coop = true; this.queuedCoop = false; }
-      if (inp.jump && !this.duelLab?.active) this.kael.jump();
+      if (inp.jump && !this.duelLab?.active && !this._parkJump(mx)) this.kael.jump();
       if (this.queuedAttack) { inp.attack = true; this.queuedAttack = false; }
       if (this.queuedSkill1) { inp.skill1 = true; this.queuedSkill1 = false; }
       if (this.queuedSkill2) { inp.skill2 = true; this.queuedSkill2 = false; }
@@ -2427,7 +2430,7 @@
       this._tickGuard(dt);
       if(this.duelLab)this._duelAdvance(dt,mx,my);
       // 조작
-      if (inp.attack) this._tryAttack();
+      if (inp.attack && !this._parkAttack()) this._tryAttack();
       if (this.attackBuffer > 0) {
         this.attackBuffer = Math.max(0, this.attackBuffer - dt);
         if (this.attackBuffer > 0) this._tryAttack(true);
@@ -2435,19 +2438,19 @@
       if (inp.skill1 && !this.duelLab?.active) this.useSkill1();
       if (inp.skill2 && !this.duelLab?.active) this.useSkill2();
       if (inp.coop) this.useCoop();
-      if (inp.dodge) this._tryDodge(mx, my);
+      if (inp.dodge && !this._parkDash(mx,my)) this._tryDodge(mx, my);
 
       if (this.autoMode !== 'manual' && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
       if (this.autoMode !== 'manual' && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
       else this.avoiding = false;
-      if (manualMove && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
+      if (manualMove && !this.kael._parkFx && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
       } else if (this.autoMode === 'manual' && this.kael.state === 'move' && this.kael.char && this.kael.char.key === 'kael') {
         this.kael.move(0, 0, dt);
-      } else if (this.autoMode !== 'manual' && !this.avoiding && !this.duelLab?.active && !this.kael._guard) {
+      } else if (this.autoMode !== 'manual' && !this.avoiding && !this.kael._parkFx && !this.duelLab?.active && !this.kael._guard) {
         this._autoMove(dt);
       }
 
@@ -2467,6 +2470,7 @@
         if (this.comboWindow <= 0) this.comboStep = 0;
       }
 
+      this._parkTick(dt);
       this.kael.update(dt, this.time);
       this.lia.update(dt);
 
@@ -3852,9 +3856,14 @@ P._remasterContact=function(key,x,gain=1,tail=.095){
  return true;
 };
 G.TrialGateCollapse={"schemaVersion":1,"id":"arcanon_gate_nova","label":"성문 붕괴","input":"X (카엘 보스전, 궁극기 재사용 대기 공유)","frames":{"wind":7,"impact":32},"hitbox":{"reach":640,"lane":80,"frontOnly":true},"damageScale":14,"vfx":{"initialColor":"0xb58cff","coreColor":"0xffeee1","groundColor":"0xff844f"}};
+G.KaelWaveSkills=Object.freeze(['silver_rush','crescent_cast','sky_split','falling_star']);
+P._kaelSkillEnemies=function(){
+  return this.phase==='wave'?this.enemies.filter(e=>e.alive&&!e.dying):this.boss?.alive&&!this.boss.dying?[this.boss]:[];
+};
 P.queueKaelSkill=function(id){
  const l=this.duelLab,h=this.kael;
- if(!l||this.paused||this.phase!=='boss'||h.char?.key!=='kael'||!this.boss?.alive||this.boss.dying)return false;
+ if(!l||this.paused||!['boss','wave'].includes(this.phase)||h.char?.key!=='kael'||!this._kaelSkillEnemies().length)return false;
+ if(this.phase==='wave'&&!G.KaelWaveSkills.includes(id))return false;
  if(id==='gate_collapse'){l.finish=true;return true;}
  const s=Object.hasOwn(G.DuelSkills,id)?G.DuelSkills[id]:null;
  if(!s)return false;
@@ -3870,12 +3879,13 @@ P._kaelFinisherPoll=function(){
 };
 P._duelStart=function(s,mx,my){
  const h=this.kael,l=this.duelLab;
- if(!s||!l||l.active||!this.boss?.alive||this.boss.dying||(l.next||0)>this.time||this.phase!=='boss'||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
+ if(!s||!l||l.active||!['boss','wave'].includes(this.phase)||!this._kaelSkillEnemies().length||(l.next||0)>this.time||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
     !['idle','move'].includes(h.state)||h.z>10||h._guard)return false;
  const req={parry:'gate_riposte',perfect_dodge:'low_tide'}[s.trigger];
  if(req && !(h._profileWindow?.id===req && h._profileWindow.till>=this.time))return false;
  if(req)h._profileWindow=null;
- const b=this.boss, f=Math.abs(mx)>.25?Math.sign(mx):h.facing||1;
+ const f=Math.abs(mx)>.25?Math.sign(mx):h.facing||1;
+ const b=this._kaelSkillEnemies().filter(e=>(e.x-h.x)*f>=0).sort((a,b)=>Math.hypot(a.x-h.x,a.y-h.y)-Math.hypot(b.x-h.x,b.y-h.y))[0];
  h.facing=f;
  const depthMove=Math.abs(my)>.1?Math.sign(my)*s.motion.depth:G.clamp((b?.y??h.y)-h.y,-s.motion.depth,s.motion.depth);
  const markX=G.clamp(h.x+f*Math.min(380,Math.max(105,b?(b.x-h.x)*f:230)),130,1145);
@@ -3950,7 +3960,7 @@ P._duelContact=function(a,e,sub,x,y){
  const played=this._remasterCue(s.id,'',x,(.74+.085*s.power)*(sub?.86:1));
  const delay=[0,.043,.066,.096,.125][s.power];
  this.after(delay,()=>{
-   if(!['boss','victory','defeat'].includes(this.phase))return;
+   if(!['wave','boss','victory','defeat'].includes(this.phase))return;
    this._remasterCue(s.id,'_tail',x,.55+.105*s.power);
    const floor=s.fx==='meteor'||s.fx==='nova'||s.fx==='fault';
    const yy=floor?e.y-5:y+12;
@@ -3966,7 +3976,11 @@ P._duelContact=function(a,e,sub,x,y){
 P._duelAdvance=function(dt,mx,my){
  const l=this.duelLab,h=this.kael;if(!l)return;
  if(l.log.length>650)l.log.splice(0,l.log.length-650);
- if(this.phase!=='boss'||h.state==='dead'){l.active?.pFx?.destroy();l.active=null;l.queue=null;return;}
+ if(!['boss','wave'].includes(this.phase)||h.state==='dead'){
+  l.active?.pFx?.destroy();l.active=null;l.queue=null;
+  if(h.state==='duelSkill'){h.z=h.vz=0;h.state='idle';h._duelPose=null;h.weaponGlow.alpha=0;}
+  return;
+ }
  if(l.queue&&!l.active){if(l.queue.until<this.time){l.queue=null;}
  else if(this._duelStart(G.DuelSkills[l.queue.id],mx,my))l.queue=null;}
  const a=l.active;if(!a)return;
@@ -4032,3 +4046,125 @@ P._duelAdvance=function(dt,mx,my){
  }
 };
 })();
+
+/* 기존 84937 전투 경공 모듈 */
+G.ParkourSpec={
+  "schemaVersion": 1,
+  "mode": "combat",
+  "wall": {"left": 120, "right": 1040, "zone": 36, "minHeight": 36, "maxHeight": 260, "duration": 0.23, "horizontalSpeed": 405, "liftVelocity": 810},
+  "dash": {"minHeight": 30, "duration": 0.25, "horizontalSpeed": 930, "depthSpeed": 128, "maxUpwardSpeed": 225, "trailGap": 0.051, "minimumClearance": 120},
+  "strike": {"wind": 0.07, "hit": 0.175, "end": 0.36, "cancelFrom": 0.235, "reach": 170, "lane": 44, "upperTolerance": 54, "lowerTolerance": 44, "damage": 1.7}
+};
+(function(P,c){
+ const PH=new Set(['wave','boss']);
+ const can=g=>g.kaelParkour&&PH.has(g.phase)&&g.kael?.char?.key==='kael';
+ const stable=h=>h&&(h.state==='idle'||h.state==='move')&&h.hurtT<=.001&&!h._guard;
+ const ease=t=>1-(1-t)*(1-t);
+ P._parkRecord=function(action,more={}){
+  const h=this.kael;
+  (this.parkourLog ||= []).push({action,t:+this.time.toFixed(4),x:+h.x.toFixed(2),y:+h.y.toFixed(2),z:+h.z.toFixed(2),...more});
+  if(this.parkourLog.length>100)this.parkourLog.shift();
+ };
+ P._parkJump=function(mx){
+  if(!can(this)||!stable(this.kael)||this.duelLab?.active)return false;
+  const h=this.kael,w=c.wall;
+  if(h._parkWallUsed||h.z<w.minHeight||h.z>w.maxHeight)return false;
+  const side=h.x<=w.left+w.zone?-1:h.x>=w.right-w.zone?1:0;
+  if(!side||(Math.abs(mx)>.18&&Math.sign(mx)!==side))return false;
+  h._parkWallUsed=true;h.vz=w.liftVelocity;h.vx=h.vy=0;h.facing=-side;
+  h._parkFx={kind:'wall',t:0,dir:-side,dy:0,trail:0};
+  const y=h.y-h.z-9,x=side<0?w.left-10:w.right+10;
+  this.fx.sparkBurst(x,y,0xffc184,12,410,-Math.PI/2,{tex:'spark',spread:.78});
+  this.fx.ring(x,y,0xffd5a7,65,.22,3,.52);
+  this.fx.slashStreaks(x,y,-Math.PI/2,6,1.0,0xffbd7a);
+  this.showPrompt('벽 딛기',0xffcc96,.68);
+  G.Sfx.step(.95);this._parkRecord('wall',{side});return true;
+ };
+ P._parkDash=function(mx,my){
+  if(!can(this)||this.duelLab?.active)return false;
+  const h=this.kael,d=c.dash;
+  if(h.z<d.minHeight)return false;
+  if(!stable(h)||h._parkDashUsed)return true;
+  const dir=Math.abs(mx)>.12?Math.sign(mx):h.facing||1;
+  h._parkDashUsed=true;h.vx=h.vy=0;h.facing=dir;
+  h.vz=Math.max(-180,Math.min(d.maxUpwardSpeed,h.vz));
+  h._parkFx={kind:'dash',t:0,dir,dy:my,trail:0};
+  h.ghost(0xcaf6ff,.56,.21);
+  this.fx.ring(h.x,h.centerY-h.z,0xa5edf9,121,.27,3,.67);
+  this.showPrompt('공중 질주',0xbdefff,.55);
+  G.Sfx.slash(.91);this._parkRecord('dash',{dir});return true;
+ };
+ P._parkAttack=function(){
+  if(!can(this)||!stable(this.kael)||this.duelLab?.active)return false;
+  const h=this.kael,w=c.strike;
+  if(!h._parkDashUsed||h._parkStrikeUsed||h.z<40)return false;
+  const d=h._parkFx?.dir||h.facing||1;
+  if(!h.attack(0))return false;
+  h._parkStrikeUsed=true;h._parkStrike={dir:d};
+  h._parkFx=null;h.facing=d;h.vz=-Math.min(715,Math.max(128,h.z*1.8));
+  h.atkCfg={...h.atkCfg,hit:w.hit,dur:w.end,wind:w.wind,cancelFrom:w.cancelFrom,lunge:0,advance:0};
+  this.comboStep=1;this.comboWindow=.94;this.atkCD=w.end*.53;this.attackBuffer=0;
+  this.showPrompt('낙성 추격',0xffe4b5,.58);
+  this._parkRecord('strike');return true;
+ };
+ P._parkTick=function(dt){
+  const h=this.kael;if(!h)return;
+  if(!can(this)||h.state==='dead'||h.hurtT>.001){
+   h._parkFx=null;h._parkStrike=null;return;
+  }
+  if(h.z<=.001&&h.vz<=0){
+   if(h._parkDashUsed||h._parkWallUsed){
+    this._parkRecord('land');
+    this.fx.dust(h.x,h.y,h.facing,1.35);
+   }
+   h._parkFx=null;h._parkWallUsed=h._parkDashUsed=h._parkStrikeUsed=false;return;
+  }
+  const a=h._parkFx;if(!a)return;
+  const d=a.kind==='wall'?c.wall:c.dash;
+  const before=Math.min(1,a.t/d.duration);
+  a.t+=dt;
+  const after=Math.min(1,a.t/d.duration);
+  let step=d.horizontalSpeed*d.duration*(ease(after)-ease(before));
+  // Clamp to the physically closest opponent in this lane unless feet actually clear its body.
+  for(const e of [...this.enemies,this.boss]){
+   if(!e?.alive||e.dying||Math.abs(e.y-h.y)>40||h.z>=Math.max(95,e.y-e.centerY)*1.42)continue;
+   const gap=(e.x-h.x)*a.dir, clearance=e===this.boss?c.dash.minimumClearance:60;
+   if(gap>=0)step=Math.min(step,Math.max(0,gap-clearance));
+  }
+  h.x=G.clamp(h.x+a.dir*step,c.wall.left,c.wall.right);
+  h.y=G.clamp(h.y+a.dy*(d.depthSpeed||0)*dt,492,664);
+  a.trail-=dt;
+  if(a.trail<=0){a.trail+=c.dash.trailGap;
+   h.ghost(a.kind==='wall'?0xffe0ba:0xb7edff,.42,.23);
+   if(a.kind==='dash')this.fx.speedLines(h.x-20*a.dir,h.centerY-h.z,a.dir,5,1.1);
+  }
+  if(after>=1)h._parkFx=null;
+ };
+ P._parkHit=function(h){
+  const spec=c.strike,f=h._parkStrike.dir;
+  h._parkStrike=null;
+  const px=h.x+67*f, py=h.centerY-h.z+31;
+  this.fx.slash(px,py,{radius:152,spread:1.16,angle:.91,width:17,color:0x83cdff,color2:0xffda9c,edge:0xfff2c5,dur:.22,flip:f<0});
+  let hits=0;
+  for(const e of [...this.enemies,this.boss]){
+   if(!e?.alive||e.dying||!G.inFront(h.x,e.x,f,spec.reach)||!G.inLane(e.y,h.y,spec.lane))continue;
+   // A blade crossing the air above the target never applies ground damage.
+   const targetH=e.y-e.centerY;
+   if(py<e.centerY-targetH*.60-spec.upperTolerance||py>e.y+spec.lowerTolerance)continue;
+   const before=e.hp,tx=e.x,ty=G.clamp(py,e.centerY-targetH*.6,e.y-12);
+   e.takeDamage(Math.round(h.atk*spec.damage),{kb:19,dir:f,color:0xc5e9ff});
+   if(before<=e.hp)continue;
+   this.stats.damage+=before-e.hp;this._coopGain(G.COOP.hitGain);hits++;
+   this.fx.impactCross(tx,ty,{color:0xd6edff,angle:.78,size:167,dur:.22,glow:.60});
+   this.fx.sparkBurst(tx,ty,0xffd69f,18,515,-.15,{tex:'spark',spread:1.2});
+   this.fx.burst(tx,ty,{color:0xa1daff,core:0xffffff,rays:11,length:113,width:7,dur:.17});
+   this.scene.contactPush?.(tx,ty,.081,.29);
+   this._parkRecord('contact',{damage:before-e.hp,hit:[tx,ty],effect:[tx,ty]});
+  }
+  if(hits){
+   this.combo+=hits;this.comboT=2.45;this.stats.maxCombo=Math.max(this.stats.maxCombo,this.combo);
+   this._feel('parkour-strike',{stop:.055,shake:8,shakeDur:.14,punch:.023,dir:f,dirY:.50});
+   G.Sfx.hit(true);
+  }else this._parkRecord('miss');
+ };
+})(G.Game.prototype,G.ParkourSpec);

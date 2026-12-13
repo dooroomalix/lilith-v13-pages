@@ -44,8 +44,11 @@
       const available=neutral&&(boss||game.phase==='wave');
       if(wrap.hidden===available)wrap.hidden=!available;
       if(!available&&guardId!==null)release();
-      show.hidden=!boss;
-      if(!boss&&!panel.hidden)open(false);
+      show.hidden=!available;
+      if(!available&&!panel.hidden)open(false);
+      if(!panel.hidden){
+        for(const [id,b] of cards) b.hidden=!boss&&!G.KaelWaveSkills.includes(id);
+      }
       if(!panel.hidden){
         const w=h._profileWindow;
         const can=id=>w?.id===id&&w.till>=game.time;

@@ -760,7 +760,7 @@
       this.poseData = pd;
       // Step 32 — 모캡 트랙이 있는 기술(1타 찌르기·2타·3타)은 관절 회전을 트랙에서 받는다
       const moM = mocapMove(this.key, this.state);
-      const mo = moM ? mocapAt(moM, this.stateP == null ? 0 : this.stateP) : null;
+      const mo = moM ? mocapAt(moM, cfg.mocapP ?? this.stateP ?? 0) : null;
 
       // 2차 물리 — 머리카락/천이 반 박자 늦게 따라온다
       const tgtHead = pd.head.rot + stepTurn * 0.10;
@@ -823,7 +823,7 @@
          (몸이 앞으로 간 만큼 다리 IK 목표가 뒤로 가 있으므로, 둘을 같은 단위로 쓰면 디딘 발이 제자리다)
          hop 은 pose 시절의 world px 곡선이라 그대로 더한다. */
       const moRX = mo ? lerp(mo.a.rx, mo.bb.rx, mo.t) * this.scale : pd.rootX;
-      const moRY = mo ? lerp(mo.a.ry, mo.bb.ry, mo.t) * this.scale + lerp(mo.a.hop, mo.bb.hop, mo.t) : pd.rootY;
+      const moRY = mo ? lerp(mo.a.ry, mo.bb.ry, mo.t) * this.scale + (cfg.worldTakesHop ? 0 : lerp(mo.a.hop, mo.bb.hop, mo.t)) : pd.rootY;
       this.body.x = (moRX - 3.5 * stepTurn) * dirNow;
       this.body.y = moRY + 2.2 * stepTurn;
       this.body.rotation = pd.rootRot * dirNow;

@@ -375,6 +375,12 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
       const p = G.KaelActions;
       this._motionSpec = this._quickChain && p ? p.actions[moveId || p.combo[idx]] : null;
       this._namedAction = this._motionSpec && this._motionSpec.trigger ? this._motionSpec : null;
+      // 이미 만든 카엘 모캡과 액션 팩의 타격 프레임을 직접 연결한다.
+      // 이름 있는 반격은 자기 관절 데이터, 공중 베기는 기존 공중 클립을 유지한다.
+      const motionKey = 'atk' + (idx + 1);
+      this._mocapTrack = this.rig && this.char?.key==='kael' && this.z<=12 && !this._namedAction
+        ? G.MOCAP?.moves?.[motionKey] || null : null;
+      this._mocapContact = false;
       if (this._motionSpec) {
         const spec = this._motionSpec;
         const a = spec.timeline;
@@ -570,6 +576,7 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
         rot = G.lerp(rot, -0.05 * this.facing + Math.sin(p * Math.PI) * 0.04 * this.facing, 0.35);
         if (!this.hitDone && this.stateT >= hitAt) {
           this.hitDone = true;
+          this._mocapContact = !!this._mocapTrack;
           this.game.heroStrike(this, a, this.atkIdx || 0);
         }
         if (p >= 1) {
@@ -772,8 +779,17 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
       if (this.hurtT > 0 && this.state !== 'attack' && this.state !== 'dodge' && this.state !== 'dead') {
         st = 'hurt'; p = 1 - this.hurtT / 0.30;
       } else if (this.state === 'attack') {
-        st = this._namedAction ? 'dataPose' : this._spinFinish ? 'kaelSpin' : this.atkAir ? 'airAtk' : 'atk' + ((this.atkIdx || 0) + 1);
+        st = this._namedAction ? 'dataPose' : this._spinFinish && !this._mocapTrack ? 'kaelSpin' : this.atkAir ? 'airAtk' : 'atk' + ((this.atkIdx || 0) + 1);
         p = G.clamp(this.stateT / this.atkCfg.dur, 0, 1);
+        const m=this._mocapTrack;
+        if(m){
+          const a=this.atkCfg, t=this._mocapContact?a.hit:this.stateT;
+          const original=t<=a.hit?m.hit*G.clamp(t/a.hit,0,1)
+            :m.hit+(m.total-m.hit)*G.clamp((t-a.hit)/(a.dur-a.hit),0,1);
+          cfg.mocapP=original/m.total;
+          cfg.worldTakesHop=this._spinFinish;
+          this._mocapContact=false;
+        }
         cfg.actionTracks = this._namedAction?.tracks;
         cfg.heightPx = r.scale * (r.def.bodyH || r.def.h || 330);
         cfg.airborne = this.z > 0;
@@ -789,6 +805,8 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
         st = 'ult'; p = G.clamp(this.stateT / 0.9, 0, 1);
       } else if (this.state === 'dead') {
         st = 'dead'; p = G.clamp(this.stateT / 0.9, 0, 1);
+      } else if(this._parkFx?.kind==='dash') {
+        st='kaelSlip'; p=G.clamp(this._parkFx.t/.25,0,1); cfg.dodgeForward=true;
       } else if (this.z > 0 || this.vz > 0) {
         st = 'jump'; p = G.clamp(this.z / 190, 0, 1);
       } else if (this.landT > 0) {
@@ -816,7 +834,7 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
       const pivot = st === 'kaelSpin' ? -96 : 0;
       r.root.pivot.set(0,pivot);
       r.root.y = -this.z + weight + pivot;
-      r.root.rotation = angle;
+      r.root.rotation = angle + (this._parkFx?.kind==='wall'? -.16*this.facing : this._parkFx?.kind==='dash'? .09*this.facing : 0);
       r.update(dt);
       if (this.hurtT > 0.1) r.hitFlash(0xffc0c8);
     }

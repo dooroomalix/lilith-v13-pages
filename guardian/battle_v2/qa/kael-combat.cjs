@@ -49,3 +49,13 @@ d.g._tickGuard(1/60);assert.equal(d.g.damageHero(100,d.boss.x,d.boss),'parry');a
 d.g._tickGuard(.15);assert.equal(d.g.damageHero(100,d.boss.x,d.boss),'guard');assert.equal(d.kael.hp,978);
 d.g.touchGuard=false;d.g._tickGuard(1/60);assert.equal(d.kael._guard,false);
 console.log('PASS: all 12 real skill state/geometry paths; 12 misses; hit VFX + three-phase cues; conditional counters, touch guard/parry, finisher resource/cooldown, phase/character keyboard gates.');
+for(const id of G.KaelWaveSkills){
+ const s=G.DuelSkills[id]; let hit=null;
+ for(let d=85;d<=580;d+=10){
+  const f=fixture(d);f.g.phase='wave';f.g.enemies=[f.boss];f.g.boss=null;
+  cast(f,s);
+  if(f.g.stats.damage>0){hit=f;break;}
+ }
+ assert.ok(hit,'wave contact '+id);
+}
+console.log('PASS: opening-wave attacks hit real wave targets with no boss object.');
