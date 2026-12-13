@@ -54,3 +54,21 @@ f._parkStrike={dir:1};boss.y=590;f.z=49;
 game.heroStrike(f,f.atkCfg);
 assert.equal(boss.hp,830);
 console.log('PASS: three different CMU poses actually reach the driving rig at the damage frame; unaltered other-character/air selection, wave controls, parkour repeat lock, off-lane miss and contact.');
+// Different weapon and leg paths, not just names or tint.
+const styles=['streak','wedge','diagonal','fountain','afterimage'];
+const motions=styles.map(style=>[.22,.46,.63,.82].map(q=>{
+ const a=G.Rigs.pose('duelPose',0,q,{style,mainArm:'far'});
+ return [a.shFar,a.elFar,a.wrFar,a.shNear,a.elNear,a.torso.rot,a.hipNear,a.kneeNear,a.kneeFar,a.rootY];
+}));
+assert.equal(new Set(motions.map(JSON.stringify)).size,5);
+assert.ok(motions.flat(2).every(Number.isFinite));
+const spin=hero(),sr=spin.rig;
+sr.boneByName={};
+spin.state='duelSkill';spin._duelPose='wheel';spin._duelPhase=.42;spin.z=110;
+spin._driveRig(1/60);
+assert.equal(sr.state,'kaelSpin');assert.ok(sr.root.rotation>Math.PI*.8&&sr.root.rotation<Math.PI*1.2);
+spin._duelPhase=.75;spin.z=0;spin._driveRig(1/60);
+assert.ok(Math.abs(sr.root.rotation-2*Math.PI)<1e-8);
+assert.equal(G.DuelSkills.wheel_impact.beats[0],29);
+assert.equal(G.KaelWaveSkills.includes('wheel_impact'),true);
+console.log('PASS: five separate arm/leg trajectories; wheel: half rotation airborne, full rotation and floor by contact F29.');

@@ -15,7 +15,7 @@ function fixture(gap=153,dy=0,hero='kael'){
  return {g,boss,kael,calls,timers};
 }
 const spec=Object.values(G.DuelSkills);
-assert.equal(spec.length,12);
+assert.equal(spec.length,13);
 const ids=[...spec.map(s=>s.id),'gate_collapse'];
 for(const id of ids)for(const phase of ['_wind','','_tail'])assert.ok(G.CombatCueData[id+phase].layers.length>=10,id+phase);
 assert.equal(G.KaelSkillForKey.x,'gate_collapse');
@@ -48,7 +48,7 @@ const d=fixture();d.g.touchGuard=true;
 d.g._tickGuard(1/60);assert.equal(d.g.damageHero(100,d.boss.x,d.boss),'parry');assert.equal(d.kael.hp,1000);
 d.g._tickGuard(.15);assert.equal(d.g.damageHero(100,d.boss.x,d.boss),'guard');assert.equal(d.kael.hp,978);
 d.g.touchGuard=false;d.g._tickGuard(1/60);assert.equal(d.kael._guard,false);
-console.log('PASS: all 12 real skill state/geometry paths; 12 misses; hit VFX + three-phase cues; conditional counters, touch guard/parry, finisher resource/cooldown, phase/character keyboard gates.');
+console.log('PASS: all 13 real skill state/geometry paths; 13 misses; hit VFX + three-phase cues; conditional counters, touch guard/parry, finisher resource/cooldown, phase/character keyboard gates.');
 for(const id of G.KaelWaveSkills){
  const s=G.DuelSkills[id]; let hit=null;
  for(let d=85;d<=580;d+=10){

@@ -372,5 +372,37 @@
       "followFrame": 40,
       "weight": 4
     }
+  },
+  "wheel_impact": {
+    "key": "v",
+    "id": "wheel_impact",
+    "name": "회전 내려찍기",
+    "mode": "ground",
+    "beats": [
+      29
+    ],
+    "frames": 43,
+    "reach": 164,
+    "lane": 65,
+    "damage": 1.92,
+    "motion": {
+      "forward": 64,
+      "depth": 0,
+      "height": 128
+    },
+    "color": 15972453,
+    "fx": "wheel",
+    "texture": "metal",
+    "trigger": "free",
+    "power": 3,
+    "phase": {
+      "prepareFrame": 1,
+      "releaseFrames": [
+        29
+      ],
+      "weight": 3
+    },
+    "poseSource": "Kael Action Pack v1 / kaelSpin → 별도 슬롯. 기존 J 3타는 atk3 유지.",
+    "audioSource": "기존 공중 회전 내려찍기 콤보 3타의 다층 전·중·후 원음"
   }
 }

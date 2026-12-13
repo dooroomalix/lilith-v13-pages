@@ -795,7 +795,7 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
         cfg.airborne = this.z > 0;
         cfg.air = !!this.atkAir; cfg.combo = this.atkIdx || 0;
       } else if (this.state === 'duelSkill') {
-        st='duelPose';p=this._duelPhase||0;cfg.style=this._duelPose;
+        st=this._duelPose==='wheel'?'kaelSpin':'duelPose';p=this._duelPhase||0;cfg.style=this._duelPose;cfg.airborne=this.z>0;
       } else if (this.state === 'cast') {
         st = 'cast'; p = G.clamp(this.stateT / 0.62, 0, 1);
       } else if (this.state === 'dodge') {
@@ -829,8 +829,10 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
         weight = 9 * down * (1-release);
       }
       const spinStart = this._spinFinish && this._motionSpec ? F(this._motionSpec.motion.spinStartFrame) : .12;
-      const u = st === 'kaelSpin' ? G.clamp((this.stateT-spinStart)/(this.atkCfg.hit-spinStart),0,1) : 0;
-      const angle = st === 'kaelSpin' ? (u*u*(3-2*u))*Math.PI*2*(this._motionSpec?.motion.turns || 1)*this.facing : 0;
+      const wheel = this.state==='duelSkill'&&this._duelPose==='wheel';
+      const u = wheel ? G.clamp((p-.12)/.63,0,1)
+        : st === 'kaelSpin' ? G.clamp((this.stateT-spinStart)/(this.atkCfg.hit-spinStart),0,1) : 0;
+      const angle = st === 'kaelSpin' ? (u*u*(3-2*u))*Math.PI*2*(wheel?1:(this._motionSpec?.motion.turns || 1))*this.facing : 0;
       const pivot = st === 'kaelSpin' ? -96 : 0;
       r.root.pivot.set(0,pivot);
       r.root.y = -this.z + weight + pivot;

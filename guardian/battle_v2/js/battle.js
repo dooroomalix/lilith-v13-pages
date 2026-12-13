@@ -250,6 +250,17 @@
       this.timers.push({ t: delay, fn });
     }
 
+    _kaelUltLocked() {
+      return this.kael?.char?.key==='kael'
+        && (this.kael.state==='ult' || !!this._kaelUltToken);
+    }
+
+    _lockKaelUlt(h) {
+      if (h.char?.key!=='kael') return;
+      const token = this._kaelUltToken = {};
+      this.after(.90, () => { if(this._kaelUltToken===token)this._kaelUltToken=null; });
+    }
+
     _processTimers(dt) {
       for (let i = this.timers.length - 1; i >= 0; i--) {
         const tm = this.timers[i];
@@ -345,6 +356,7 @@
       this._skillFeelT = -9;
       this.cooldowns = { skill1: 0, skill2: 0 };
       this.timers.length = 0;
+      this._kaelUltToken = null;
       if (this.cutin) { this.cutin.destroy({ children: true }); this.cutin = null; }
       if (this.bossCutin) { this.bossCutin.destroy({ children: true }); this.bossCutin = null; this.bossCutPor = null; }
       if (this.dialogueC) { this.dialogueC.destroy({ children: true }); this.dialogueC = null; }
@@ -1353,6 +1365,7 @@
     useSkill1() {
       if (this.duelLab?.active || this.kael._guard) return false;
       const h = this.kael;
+      if (h.char?.key==='kael' && (this._kaelUltLocked() || this.kaelSkillActive>0 || !['idle','move'].includes(h.state))) return false;
       const C = this.heroChar || G.CHARS.get('kael');
       const sk = C.skill;
       if (this.phase !== 'wave' && this.phase !== 'boss' && this.phase !== 'bossIntro') return false;
@@ -1476,13 +1489,14 @@
     // 카엘 보스전 피니시. 일반 L의 연출과 재사용 대기는 유지한다.
     _gateNova(h, spec) {
       if (this.phase!=='boss'||h.char?.key!=='kael'||!this.boss?.alive||this.boss.dying
-        ||this.duelLab?.active||h.z>0||h.hurtT>0||h._guard||!['idle','move'].includes(h.state)
+        ||this.duelLab?.active||this._kaelUltLocked()||this.kaelSkillActive>0||h.z>0||h.hurtT>0||h._guard||!['idle','move'].includes(h.state)
         ||this.cooldowns.skill2>0||h.mp<40) return false;
       const e=this.boss;
       this._faceForAttack();
       const pivot={x:h.x,y:h.y,f:h.facing||1};
       h.mp-=40; this.cooldowns.skill2=13; this.skillMax.skill2=13;
       h.state='ult';h.stateT=0;
+      this._lockKaelUlt(h);
       const blue=Number(spec.vfx.initialColor), core=Number(spec.vfx.coreColor), ember=Number(spec.vfx.groundColor);
       this.showPrompt(spec.label,core,1.2);
       this.fx.rune(e.x,e.y-8,blue,185,.94);
@@ -1519,7 +1533,8 @@
     useSkill2() {
       if (this.duelLab?.active || this.kael._guard) return false;
       const h = this.kael;
-        const C = this.heroChar || G.CHARS.get('kael');
+      if (h.char?.key==='kael' && (this._kaelUltLocked() || this.kaelSkillActive>0 || !['idle','move'].includes(h.state))) return false;
+      const C = this.heroChar || G.CHARS.get('kael');
       const u = C.ult;
       if (this.phase !== 'wave' && this.phase !== 'boss' && this.phase !== 'bossIntro') return false;
       if (this.cooldowns.skill2 > 0 || h.mp < (u.mp || 40) || h.state === 'dead') return false;
@@ -1529,6 +1544,7 @@
       this.cooldowns.skill2 = this.skillMax.skill2;
       h.state = 'ult';
       h.stateT = 0;
+      this._lockKaelUlt(h);
       const remasteredUlt=this._remasterCue('keeper_ult','_wind',h.x,1.01);
       if (!remasteredUlt) G.Sfx.magic();
       if (G.Sfx.playVoice && C.voice.ult) G.Sfx.playVoice(C.voice.ult, { min: 1200, chance: 1 });
@@ -2403,7 +2419,6 @@
       if (this.phase === 'wave' && this.timeLeft <= 0) this.enterBossPhase();
       if (this.phase === 'boss' && this.timeLeft <= 0) this._defeat('시간 초과');
 
-      this._kaelFinisherPoll();
       // 히트스톱 동안에도 입력을 수집해 해제 직후 처리한다.
       if (dt === 0) {
         if (inp.attack) this.queuedAttack = true;
@@ -2420,7 +2435,7 @@
       }
       if (this.queuedJump) { inp.jump = true; this.queuedJump = false; }
       if (this.queuedCoop) { inp.coop = true; this.queuedCoop = false; }
-      if (inp.jump && !this.duelLab?.active && !this._parkJump(mx)) this.kael.jump();
+      if (inp.jump && !this.duelLab?.active && !this._kaelUltLocked() && !this._parkJump(mx)) this.kael.jump();
       if (this.queuedAttack) { inp.attack = true; this.queuedAttack = false; }
       if (this.queuedSkill1) { inp.skill1 = true; this.queuedSkill1 = false; }
       if (this.queuedSkill2) { inp.skill2 = true; this.queuedSkill2 = false; }
@@ -2428,6 +2443,7 @@
       if (this.queuedPotion) { inp.potion = true; this.queuedPotion = false; }
       if (inp.potion) this.usePotion();
       this._tickGuard(dt);
+      this._kaelFinisherPoll();
       if(this.duelLab)this._duelAdvance(dt,mx,my);
       // 조작
       if (inp.attack && !this._parkAttack()) this._tryAttack();
@@ -2440,17 +2456,18 @@
       if (inp.coop) this.useCoop();
       if (inp.dodge && !this._parkDash(mx,my)) this._tryDodge(mx, my);
 
-      if (this.autoMode !== 'manual' && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
+      const kaelUlt=this._kaelUltLocked();
+      if (this.autoMode !== 'manual' && !kaelUlt && !this.duelLab?.active && !this.kael._guard) this._autoAI(dt);
       // 위협 회피 (Step 15) — 보스 예고 중이면 이동·점프·회피를 여기서 먼저 고른다
-      if (this.autoMode !== 'manual' && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
+      if (this.autoMode !== 'manual' && !kaelUlt && !manualMove && !this.duelLab?.active && !this.kael._guard) this._autoAvoid(dt);
       else this.avoiding = false;
-      if (manualMove && !this.kael._parkFx && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
+      if (manualMove && !kaelUlt && !this.kael._parkFx && !this.kael._guard && !this.duelLab?.active && this.kael.state !== 'dead') {
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
       } else if (this.autoMode === 'manual' && this.kael.state === 'move' && this.kael.char && this.kael.char.key === 'kael') {
         this.kael.move(0, 0, dt);
-      } else if (this.autoMode !== 'manual' && !this.avoiding && !this.kael._parkFx && !this.duelLab?.active && !this.kael._guard) {
+      } else if (this.autoMode !== 'manual' && !this.avoiding && !kaelUlt && !this.kael._parkFx && !this.duelLab?.active && !this.kael._guard) {
         this._autoMove(dt);
       }
 
@@ -2844,6 +2861,7 @@
     }
     _tryAttack(fromBuffer = false) {
       if (this.kael.state === 'dead' || this.kael._guard || this.duelLab?.active) return;
+      if (this.kael.char?.key==='kael' && (this.kaelSkillActive>0 || this._kaelUltLocked())) return;
       const CI = G.COMBO_INPUT;
       if (this.kael.state === 'attack') {
         const a = this.kael.atkCfg;
@@ -2898,6 +2916,7 @@
 
     _tryDodge(mx = 0, my = 0) {
       const h=this.kael;
+      if(this._kaelUltLocked())return;
       if (h.state === 'dead' || (h.state === 'attack' && h._spinFinish && h.z > 0)) return;
       if(this.duelLab?.active)return;
       const wasDodge = this.kael.state === 'dodge';
@@ -3833,7 +3852,7 @@
 })();
 
 /* DUEL12 EMBEDDED DATA AND MODULE */
-G.DuelSkills={"silver_rush":{"key":"1","id":"silver_rush","name":"은빛 관통","mode":"front","beats":[12],"frames":24,"reach":170,"lane":42,"damage":1.22,"motion":{"forward":142,"depth":0,"height":0},"color":12578559,"fx":"streak","texture":"blade","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":1}},"iron_wedge":{"key":"2","id":"iron_wedge","name":"철심 쐐기","mode":"front","beats":[18],"frames":29,"reach":340,"lane":29,"damage":1.55,"motion":{"forward":8,"depth":0,"height":0},"color":16760707,"fx":"wedge","texture":"metal","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[18],"followFrame":24,"weight":2}},"crescent_cast":{"key":"3","id":"crescent_cast","name":"초승달 투척","mode":"shot","beats":[6],"frames":31,"reach":590,"lane":40,"damage":1.16,"motion":{"forward":0,"depth":0,"height":0},"color":7588863,"fx":"moon","texture":"air","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":1}},"return_moon":{"key":"4","id":"return_moon","name":"돌아오는 반월","mode":"return","beats":[6],"frames":44,"reach":498,"lane":50,"damage":1.08,"motion":{"forward":0,"depth":0,"height":0},"color":12885247,"fx":"echo","texture":"glass","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":2}},"fault_seal":{"key":"5","id":"fault_seal","name":"지맥 낙인","mode":"mark","beats":[29],"frames":37,"reach":185,"lane":54,"damage":1.64,"motion":{"forward":0,"depth":0,"height":0},"color":16751701,"fx":"fault","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[29],"followFrame":35,"weight":3}},"cross_step":{"key":"6","id":"cross_step","name":"사선 섬광","mode":"front","beats":[16],"frames":26,"reach":234,"lane":42,"damage":1.33,"motion":{"forward":96,"depth":68,"height":0},"color":9109460,"fx":"diagonal","texture":"cloth","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[16],"followFrame":22,"weight":2}},"sky_split":{"key":"7","id":"sky_split","name":"하늘 가르기","mode":"rise","beats":[14],"frames":31,"reach":228,"lane":57,"damage":1.42,"motion":{"forward":77,"depth":0,"height":128},"color":10284287,"fx":"rise","texture":"wind","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[14],"followFrame":20,"weight":2}},"falling_star":{"key":"8","id":"falling_star","name":"유성 낙하","mode":"ground","beats":[31],"frames":42,"reach":172,"lane":67,"damage":1.98,"motion":{"forward":136,"depth":0,"height":176},"color":16757343,"fx":"meteor","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[31],"followFrame":37,"weight":3}},"gate_answer":{"key":"9","id":"gate_answer","name":"수문의 응답","mode":"front","beats":[12],"frames":25,"reach":305,"lane":50,"damage":1.77,"motion":{"forward":108,"depth":0,"height":0},"color":16768397,"fx":"fountain","texture":"metal","trigger":"parry","power":3,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":3}},"afterimage_turn":{"key":"0","id":"afterimage_turn","name":"잔영 역습","mode":"front","beats":[17],"frames":31,"reach":258,"lane":53,"damage":1.49,"motion":{"forward":202,"depth":0,"height":0},"color":7926783,"fx":"afterimage","texture":"cloth","trigger":"perfect_dodge","power":2,"phase":{"prepareFrame":1,"releaseFrames":[17],"followFrame":23,"weight":2}},"chain_lock":{"key":"-","id":"chain_lock","name":"봉쇄 사슬","mode":"pulse","beats":[13,28],"frames":38,"reach":286,"lane":69,"damage":1.07,"motion":{"forward":0,"depth":0,"height":0},"color":13676031,"fx":"chain","texture":"metal","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[13,28],"followFrame":34,"weight":3}},"dawn_break":{"key":"=","id":"dawn_break","name":"새벽 파쇄","mode":"mark","beats":[34],"frames":47,"reach":235,"lane":85,"damage":3.05,"motion":{"forward":32,"depth":0,"height":0},"color":16770211,"fx":"nova","texture":"stone","trigger":"free","power":4,"phase":{"prepareFrame":1,"releaseFrames":[34],"followFrame":40,"weight":4}}};
+G.DuelSkills={"silver_rush":{"key":"1","id":"silver_rush","name":"은빛 관통","mode":"front","beats":[12],"frames":24,"reach":170,"lane":42,"damage":1.22,"motion":{"forward":142,"depth":0,"height":0},"color":12578559,"fx":"streak","texture":"blade","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":1}},"iron_wedge":{"key":"2","id":"iron_wedge","name":"철심 쐐기","mode":"front","beats":[18],"frames":29,"reach":340,"lane":29,"damage":1.55,"motion":{"forward":8,"depth":0,"height":0},"color":16760707,"fx":"wedge","texture":"metal","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[18],"followFrame":24,"weight":2}},"crescent_cast":{"key":"3","id":"crescent_cast","name":"초승달 투척","mode":"shot","beats":[6],"frames":31,"reach":590,"lane":40,"damage":1.16,"motion":{"forward":0,"depth":0,"height":0},"color":7588863,"fx":"moon","texture":"air","trigger":"free","power":1,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":1}},"return_moon":{"key":"4","id":"return_moon","name":"돌아오는 반월","mode":"return","beats":[6],"frames":44,"reach":498,"lane":50,"damage":1.08,"motion":{"forward":0,"depth":0,"height":0},"color":12885247,"fx":"echo","texture":"glass","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[6],"followFrame":12,"weight":2}},"fault_seal":{"key":"5","id":"fault_seal","name":"지맥 낙인","mode":"mark","beats":[29],"frames":37,"reach":185,"lane":54,"damage":1.64,"motion":{"forward":0,"depth":0,"height":0},"color":16751701,"fx":"fault","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[29],"followFrame":35,"weight":3}},"cross_step":{"key":"6","id":"cross_step","name":"사선 섬광","mode":"front","beats":[16],"frames":26,"reach":234,"lane":42,"damage":1.33,"motion":{"forward":96,"depth":68,"height":0},"color":9109460,"fx":"diagonal","texture":"cloth","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[16],"followFrame":22,"weight":2}},"sky_split":{"key":"7","id":"sky_split","name":"하늘 가르기","mode":"rise","beats":[14],"frames":31,"reach":228,"lane":57,"damage":1.42,"motion":{"forward":77,"depth":0,"height":128},"color":10284287,"fx":"rise","texture":"wind","trigger":"free","power":2,"phase":{"prepareFrame":1,"releaseFrames":[14],"followFrame":20,"weight":2}},"falling_star":{"key":"8","id":"falling_star","name":"유성 낙하","mode":"ground","beats":[31],"frames":42,"reach":172,"lane":67,"damage":1.98,"motion":{"forward":136,"depth":0,"height":176},"color":16757343,"fx":"meteor","texture":"stone","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[31],"followFrame":37,"weight":3}},"gate_answer":{"key":"9","id":"gate_answer","name":"수문의 응답","mode":"front","beats":[12],"frames":25,"reach":305,"lane":50,"damage":1.77,"motion":{"forward":108,"depth":0,"height":0},"color":16768397,"fx":"fountain","texture":"metal","trigger":"parry","power":3,"phase":{"prepareFrame":1,"releaseFrames":[12],"followFrame":18,"weight":3}},"afterimage_turn":{"key":"0","id":"afterimage_turn","name":"잔영 역습","mode":"front","beats":[17],"frames":31,"reach":258,"lane":53,"damage":1.49,"motion":{"forward":202,"depth":0,"height":0},"color":7926783,"fx":"afterimage","texture":"cloth","trigger":"perfect_dodge","power":2,"phase":{"prepareFrame":1,"releaseFrames":[17],"followFrame":23,"weight":2}},"chain_lock":{"key":"-","id":"chain_lock","name":"봉쇄 사슬","mode":"pulse","beats":[13,28],"frames":38,"reach":286,"lane":69,"damage":1.07,"motion":{"forward":0,"depth":0,"height":0},"color":13676031,"fx":"chain","texture":"metal","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[13,28],"followFrame":34,"weight":3}},"dawn_break":{"key":"=","id":"dawn_break","name":"새벽 파쇄","mode":"mark","beats":[34],"frames":47,"reach":235,"lane":85,"damage":3.05,"motion":{"forward":32,"depth":0,"height":0},"color":16770211,"fx":"nova","texture":"stone","trigger":"free","power":4,"phase":{"prepareFrame":1,"releaseFrames":[34],"followFrame":40,"weight":4}},"wheel_impact":{"key":"v","id":"wheel_impact","name":"회전 내려찍기","mode":"ground","beats":[29],"frames":43,"reach":164,"lane":65,"damage":1.92,"motion":{"forward":64,"depth":0,"height":128},"color":15972453,"fx":"wheel","texture":"metal","trigger":"free","power":3,"phase":{"prepareFrame":1,"releaseFrames":[29],"weight":3},"poseSource":"Kael Action Pack v1 / kaelSpin → 별도 슬롯. 기존 J 3타는 atk3 유지.","audioSource":"기존 공중 회전 내려찍기 콤보 3타의 다층 전·중·후 원음"}};
 (function(){
 const P=G.Game.prototype;
 const ease=p=>p*p*(3-2*p);
@@ -3856,7 +3875,10 @@ P._remasterContact=function(key,x,gain=1,tail=.095){
  return true;
 };
 G.TrialGateCollapse={"schemaVersion":1,"id":"arcanon_gate_nova","label":"성문 붕괴","input":"X (카엘 보스전, 궁극기 재사용 대기 공유)","frames":{"wind":7,"impact":32},"hitbox":{"reach":640,"lane":80,"frontOnly":true},"damageScale":14,"vfx":{"initialColor":"0xb58cff","coreColor":"0xffeee1","groundColor":"0xff844f"}};
-G.KaelWaveSkills=Object.freeze(['silver_rush','crescent_cast','sky_split','falling_star']);
+G.KaelWaveSkills=Object.freeze(['silver_rush','crescent_cast','sky_split','falling_star','wheel_impact']);
+for (const phase of ['_wind','','_tail']) {
+  if(G.CombatCueData?.['combo_3'+phase])G.CombatCueData['wheel_impact'+phase]=G.CombatCueData['combo_3'+phase];
+}
 P._kaelSkillEnemies=function(){
   return this.phase==='wave'?this.enemies.filter(e=>e.alive&&!e.dying):this.boss?.alive&&!this.boss.dying?[this.boss]:[];
 };
@@ -3864,22 +3886,22 @@ P.queueKaelSkill=function(id){
  const l=this.duelLab,h=this.kael;
  if(!l||this.paused||!['boss','wave'].includes(this.phase)||h.char?.key!=='kael'||!this._kaelSkillEnemies().length)return false;
  if(this.phase==='wave'&&!G.KaelWaveSkills.includes(id))return false;
- if(id==='gate_collapse'){l.finish=true;return true;}
+ if(l.queue&&l.queue.until>=this.time)return false;
  const s=Object.hasOwn(G.DuelSkills,id)?G.DuelSkills[id]:null;
- if(!s)return false;
+ if(!s&&id!=='gate_collapse')return false;
  l.queue={id,until:this.time+.34};
  return true;
 };
 P._kaelFinisherPoll=function(){
  const l=this.duelLab;
- if(l?.finish){
-   l.finish=false;
-   if(!this.paused&&this.kael.char?.key==='kael')this._gateNova(this.kael,G.TrialGateCollapse);
+ if(l?.queue?.id==='gate_collapse'){
+   if(l.queue.until<this.time){l.queue=null;return;}
+   if(!this.paused&&this.kael.char?.key==='kael'&&this._gateNova(this.kael,G.TrialGateCollapse))l.queue=null;
  }
 };
 P._duelStart=function(s,mx,my){
  const h=this.kael,l=this.duelLab;
- if(!s||!l||l.active||!['boss','wave'].includes(this.phase)||!this._kaelSkillEnemies().length||(l.next||0)>this.time||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
+ if(!s||!l||l.active||this._kaelUltLocked()||this.kaelSkillActive>0||!['boss','wave'].includes(this.phase)||!this._kaelSkillEnemies().length||(l.next||0)>this.time||h.char?.key!=='kael'||h.hp<=0||h.hurtT>.06||
     !['idle','move'].includes(h.state)||h.z>10||h._guard)return false;
  const req={parry:'gate_riposte',perfect_dodge:'low_tide'}[s.trigger];
  if(req && !(h._profileWindow?.id===req && h._profileWindow.till>=this.time))return false;
@@ -3936,6 +3958,11 @@ P._duelContact=function(a,e,sub,x,y){
      this.fx.debris(x,e.y,12,tint,.84);this.fx.shockRing(x,e.y-6,tint,155,.31);break;
    case 'diagonal':this.fx.slashStreaks(x,y,-Math.PI/4,11,1.12,tint);this.fx.impactCross(x,y,{color:tint,angle:-.65,size:130,dur:.18});break;
    case 'rise':this.fx.sparkBurst(x,y,tint,17,510,-Math.PI/2,{tex:'spark',spread:.45});break;
+   case 'wheel':
+     this.fx.slash(x,y,{radius:132,spread:1.62,angle:1.20,width:17,color:tint,color2:0xe7fbff,dur:.19,flip:a.f<0});
+     this.fx.impactCross(x,y,{color:0xffefbf,angle:1.13,size:172,dur:.22,glow:.67});
+     this.fx.groundBurst(x,e.y);this.fx.shockRing(x,e.y-5,tint,188,.31);this.fx.debris(x,e.y,9,tint,.92);
+     break;
    case 'meteor':this.fx.groundBurst(x,e.y);this.fx.shockRing(x,e.y-6,tint,220,.36);this.fx.debris(x,e.y,12,tint,1.1);break;
    case 'fountain':this.fx.impactCross(x,y,{color:tint,angle:-.70,size:185,dur:.25,glow:.7});this.fx.pillar(x,e.y,tint,320,.35,59);break;
    case 'afterimage':this.fx.slash(x,y,{radius:176,spread:.9,angle:.14,color:tint,color2:0xffffff,width:15,dur:.21,flip:a.f<0});this.fx.speedLines(x,y,-a.f,8,1.25);break;
@@ -3982,7 +4009,7 @@ P._duelAdvance=function(dt,mx,my){
   return;
  }
  if(l.queue&&!l.active){if(l.queue.until<this.time){l.queue=null;}
- else if(this._duelStart(G.DuelSkills[l.queue.id],mx,my))l.queue=null;}
+ else if(l.queue.id!=='gate_collapse'&&this._duelStart(G.DuelSkills[l.queue.id],mx,my))l.queue=null;}
  const a=l.active;if(!a)return;
  if(h.state!=='duelSkill'||h.hurtT>.17){if(a.pFx){a.pFx.destroy();a.pFx=null;}l.active=null;h._duelPose=null;if(h.state==='duelSkill'){h.state='idle';h.z=h.vz=0;h.weaponGlow.alpha=0;}return;}
  const s=a.s, prev=a.t;a.t+=dt*60;
@@ -3999,10 +4026,11 @@ P._duelAdvance=function(dt,mx,my){
  const airP=G.clamp(a.t/(s.mode==='ground'?s.beats[0]:s.frames),0,1);
  h.z=s.motion.height*Math.sin(Math.PI*airP);if(h.z<.05)h.z=0;
  const release=s.beats[0];
- h._duelPhase=a.t<release ? .63*G.clamp(a.t/release,0,1) : .63+.37*G.clamp((a.t-release)/(s.frames-release),0,1);
+ const poseContact=s.fx==='wheel'?.75:.63;
+ h._duelPhase=a.t<release ? poseContact*G.clamp(a.t/release,0,1) : poseContact+(1-poseContact)*G.clamp((a.t-release)/(s.frames-release),0,1);
  if(!a.checked.has('trail')&&a.t>=4){
    a.checked.add('trail');
-   if(['streak','diagonal','afterimage'].includes(s.fx)){h.ghost(s.color,.52,.22);this.fx.speedLines(h.x,h.centerY,a.f,7,1.1);}
+   if(['streak','diagonal','afterimage','wheel'].includes(s.fx)){h.ghost(s.color,.52,.22);this.fx.speedLines(h.x,h.centerY,a.f,7,1.1);}
  }
  if(s.mode==='shot'||s.mode==='return'){
    if(a.t>=s.beats[0]){
@@ -4095,7 +4123,7 @@ G.ParkourSpec={
   G.Sfx.slash(.91);this._parkRecord('dash',{dir});return true;
  };
  P._parkAttack=function(){
-  if(!can(this)||!stable(this.kael)||this.duelLab?.active)return false;
+  if(!can(this)||!stable(this.kael)||this.duelLab?.active||this._kaelUltLocked()||this.kaelSkillActive>0)return false;
   const h=this.kael,w=c.strike;
   if(!h._parkDashUsed||h._parkStrikeUsed||h.z<40)return false;
   const d=h._parkFx?.dir||h.facing||1;
