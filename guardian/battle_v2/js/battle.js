@@ -32,7 +32,7 @@
   }
 
   class Game {
-    constructor(app) {
+    constructor(app, { skipStartupIntro = false } = {}) {
       this.app = app;
       this.scene = new G.Scene(app);
       this.actorLayer = this.scene.actorLayer;
@@ -214,7 +214,7 @@
       this.support = new G.Support(this);
 
       this._initActors();
-      this._buildIntro();
+      if (!skipStartupIntro) this._buildIntro();
       this.enableDuelLab(); // 본편의 카엘 전투. 보스 기술은 상태와 캐릭터 조건으로 제한한다.
     }
 

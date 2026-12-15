@@ -11,12 +11,9 @@
   window.addEventListener('unhandledrejection', (e) => fail('promise: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
 
   const canvas = document.getElementById('game');
-  const loading = document.getElementById('loading');
-  const loadbar = document.getElementById('loadbar');
 
   let app = null;
   let game = null;
-  let openingInputLocked = false;
   let curW = G.W, curH = G.H;
 
   /* 화면 배치 (Step 9-1)
@@ -81,7 +78,7 @@
     window.addEventListener('orientationchange', () => setTimeout(fit, 120));
 
     try {
-      await G.Assets.load((p) => { loadbar.style.width = Math.round(p * 100) + '%'; });
+      await G.Assets.load();
     } catch (e) {
       fail('asset load: ' + e.message);
       return;
@@ -90,7 +87,7 @@
     // 파츠 리그 목차(rig meta) — 로비 미리보기·전투 출전이 같은 표를 본다
     try { await G.Rigs.loadMeta('assets/rig/meta.json'); } catch (e) { fail('rig meta: ' + e.message); }
 
-    const game2 = new G.Game(app);
+    const game2 = new G.Game(app, { skipStartupIntro: true });
     game = game2;
     window.__GAME = game;
     if (game.applyLayout) game.applyLayout(G.VIEW.mode, G.VIEW.w, G.VIEW.h);
@@ -118,7 +115,6 @@
     }
     const active = new Map();
     canvas.addEventListener('pointerdown', (e) => {
-      if (openingInputLocked) return;
       e.preventDefault();
       // Step 16: 모바일 첫 터치에서 오디오 잠금을 확실히 푼다(대기 중 BGM·보이스 재시도 포함)
       G.Sfx.resume('pointer');
@@ -146,7 +142,6 @@
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('keydown', (e) => {
-      if (openingInputLocked) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       game.keys[k] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -180,7 +175,6 @@
         if (k === 'm') { game.muted = G.Sfx.toggleMute(); }
         if (k === 't') game.cycleAuto();
       }
-      if (game.introC) game._dismissIntro();
     });
     window.addEventListener('keyup', (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -209,8 +203,7 @@
       if (document.hidden) releaseHeldInputs();
     });
 
-    // 리소스와 본편 인스턴스가 준비된 뒤에만 티저를 표시한다.
-    // 기존 자동 스크린샷 QA는 capture=1로 원래 진입 화면을 유지한다.
+    // 이전 내장형 플레이어와의 신호 호환만 유지한다. 이 페이지는 영상을 표시하지 않는다.
     const fromTeaser = new URLSearchParams(location.search).get('entry')==='after-teaser';
     let introHost = '';
     try { if (window.parent !== window && window.parent.location.origin === location.origin) introHost = location.origin; } catch (_) {}
@@ -224,7 +217,7 @@
       && !!introHost;
     // The private intro owns the soundtrack until the actual first wave starts.
     if (embeddedIntro) G.Sfx._bgmScheduled = true;
-    if (!capture && fromTeaser && game.introC) game._dismissIntro();
+    game.enterLobby();
     if (embeddedIntro) {
       let launched = false;
       const signal = (state) => window.parent.postMessage({kind:'guardian-intro-v1', state}, introHost);
@@ -236,16 +229,6 @@
         setTimeout(() => G.Sfx._loadBgm(), 250);
       });
     }
-    if (!capture && !fromTeaser && typeof G.mountOpeningTeaser==='function') {
-      openingInputLocked = true;
-      G.mountOpeningTeaser(() => {
-        openingInputLocked = false;
-        releaseHeldInputs();
-        if (game.introC) game._dismissIntro(); else if (game.phase!=='lobby') game.enterLobby();
-      });
-    }
-    loading.classList.add('hide');
-    setTimeout(() => loading.remove(), 600);
     // 보스/몬스터 추가 프레임은 첫 화면을 막지 않고 뒤에서 받는다
     setTimeout(() => { G.Assets.loadLazy(); }, 900);
 
