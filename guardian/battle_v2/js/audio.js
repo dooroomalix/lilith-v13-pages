@@ -139,6 +139,7 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       this._gate = {};
       this._voices = [];
       this._bindLifecycle();
+      this.loadSamples();
       // 더킹·기저 볼륨은 게임 프레임(battle.update)에서 mixTick(dt) 으로 움직이고,
       // 로비·일시정지처럼 프레임이 멈춘 화면에서는 40ms 타이머가 대신 굴린다.
       if (!this._mixTimer) this._mixTimer = setInterval(() => this.mixTick(0.04), 40);
@@ -330,6 +331,146 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       this._applyBgmVolume();
     },
 
+    /* ================================================================
+       효과음 샘플 창고 (build740 · 2026-12-16)
+       assets_sfx_lib 의 합성 효과음 + 궁극기 전용 3종(ult_engine_blast·ult_charge·ult_zap)을
+       WebAudio 버퍼로 받아 절차적 소리 위에 얹는다. 파일이 없거나 디코드가 실패하면
+       조용히 건너뛰고 기존 절차적 소리만 나므로, 로딩 실패가 게임을 멈추지 않는다.
+       ================================================================ */
+    SAMPLES: ['ult_engine_blast', 'ult_charge', 'ult_zap', 'hit_slash_metal',
+      'hit_impact_heavy', 'magic_skill_burst', 'sword_whoosh_heavy', 'sword_whoosh_light', 'counter_parry'],
+    samples: null,
+    sampleLog: [],
+
+    loadSamples() {
+      if (this._samplesLoading || !this.ctx) return this._samplesLoading || null;
+      this._samplesLoading = true;
+      this.samples = this.samples || {};
+      const v = (window.G && (G.ASSET_V || G.VERSION)) || 'v0';
+      const jobs = this.SAMPLES.map((name) => new Promise((resolve) => {
+        const url = 'audio/sfx/' + name + '.mp3?v=' + encodeURIComponent(v);
+        fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).then((buf) => {
+          if (!buf) return resolve(false);
+          return this.ctx.decodeAudioData(buf, (d) => {
+            this.samples[name] = d;
+            resolve(true);
+          }, () => resolve(false));
+        }).catch(() => resolve(false));
+      }));
+      return Promise.all(jobs).then((ok) => {
+        this._samplesLoading = false;
+        this.sampleCount = ok.filter(Boolean).length;
+        return this.sampleCount;
+      });
+    },
+
+    /* 샘플 한 번 재생 — gain(선형) · rate(재생 속도=피치) · pan(-1~1) · offset 지연(초)
+       같은 이름이 gate 초 안에 또 오면 건너뛴다(연타로 뭉개지지 않게). */
+    playSample(name, opts) {
+      const o = opts || {};
+      const buf = this.samples && this.samples[name];
+      if (!buf || !this.ctx || this.muted) return false;
+      if (o.gate && !this._gateOk('smp:' + name, o.gate)) return false;
+      const ctx = this.ctx;
+      const t = ctx.currentTime + (o.offset || 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = o.rate || 1;
+      const g = ctx.createGain();
+      const peak = o.gain == null ? 0.5 : o.gain;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + (o.attack || 0.004));
+      if (o.tail) {
+        g.gain.setValueAtTime(Math.max(0.0002, peak), t + Math.max(0.02, buf.duration - o.tail));
+        g.gain.exponentialRampToValueAtTime(0.0001, t + buf.duration);
+      }
+      src.connect(g);
+      if (o.pan && ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, o.pan));
+        g.connect(p).connect(this._bus());
+      } else {
+        g.connect(this._bus());
+      }
+      src.start(t);
+      this.sampleLog.push(name);
+      if (this.sampleLog.length > 60) this.sampleLog.shift();
+      this.counts['smp_' + name] = (this.counts['smp_' + name] || 0) + 1;
+      return true;
+    },
+
+    /* 궁극기 — 엔진 폭발음 (2026-12-16). 샘플이 아직 안 실렸으면 절차적으로 같은 결을 만든다. */
+    ultBlast() {
+      if (!this.ctx || this.muted) return;
+      if (!this._gateOk('ultBlast', 0.25)) return;
+      this.counts.ultBlast = (this.counts.ultBlast || 0) + 1;
+      const played = this.playSample('ult_engine_blast', { gain: 0.92, rate: 1, tail: 0.35 });
+      const ctx = this.ctx, t = ctx.currentTime;
+      /* 절차적 중저음 임팩트 — 샘플이 있어도 아래를 받쳐 무게를 더한다 */
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(78, t);
+      sub.frequency.exponentialRampToValueAtTime(32, t + 0.55);
+      const sg = ctx.createGain();
+      this._env(sg, t, 0.006, 1.05, played ? 0.34 : 0.62);
+      sub.connect(sg).connect(this._bus());
+      sub.start(t);
+      sub.stop(t + 1.2);
+      /* 엔진 회전 — 톱니 rev 가 식으며 떨어지는 소리 */
+      const rev = ctx.createOscillator();
+      rev.type = 'sawtooth';
+      rev.frequency.setValueAtTime(132, t);
+      rev.frequency.exponentialRampToValueAtTime(48, t + 0.5);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1800, t);
+      lp.frequency.exponentialRampToValueAtTime(260, t + 0.5);
+      const rg = ctx.createGain();
+      this._env(rg, t, 0.01, played ? 0.22 : 0.5, played ? 0.16 : 0.34);
+      rev.connect(lp).connect(rg).connect(this._bus());
+      rev.start(t);
+      rev.stop(t + 0.6);
+      /* 폭발 노이즈 — 고역에서 저역으로 훑는다 */
+      const n = ctx.createBufferSource();
+      n.buffer = this._noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'lowpass';
+      bp.frequency.setValueAtTime(7200, t);
+      bp.frequency.exponentialRampToValueAtTime(180, t + 0.6);
+      const ng = ctx.createGain();
+      this._env(ng, t, 0.004, played ? 0.4 : 0.75, played ? 0.26 : 0.55);
+      n.connect(bp).connect(ng).connect(this._bus());
+      n.start(t);
+      n.stop(t + 0.9);
+    },
+
+    /* 궁극기 준비 — 전기 스풀 상승 + 크래클 */
+    ultCharge() {
+      if (!this.ctx || this.muted) return;
+      if (!this._gateOk('ultCharge', 0.5)) return;
+      this.counts.ultCharge = (this.counts.ultCharge || 0) + 1;
+      const played = this.playSample('ult_charge', { gain: 0.55, rate: 1 });
+      if (played) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(190, t);
+      o.frequency.exponentialRampToValueAtTime(980, t + 0.62);
+      const g = ctx.createGain();
+      this._env(g, t, 0.06, 0.66, 0.3);
+      o.connect(g).connect(this._bus());
+      o.start(t);
+      o.stop(t + 0.8);
+    },
+
+    /* 번개가 떨어질 때의 전격 한 번 */
+    ultZap(gain) {
+      if (!this.ctx || this.muted) return;
+      if (!this._gateOk('ultZap', 0.045)) return;
+      this.counts.ultZap = (this.counts.ultZap || 0) + 1;
+      this.playSample('ult_zap', { gain: gain == null ? 0.30 : gain, rate: G.rand ? G.rand(1.08, 0.94) : 1 });
+    },
+
     /* 효과음 공통 게이트: 같은 소리가 한 프레임에 여러 번 겹치지 않게 한다 */
     _gateOk(key, gap) {
       if (!this.ctx) return false;
@@ -436,6 +577,10 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       src.connect(bp).connect(g).connect(this._bus());
       src.start(t);
       src.stop(t + 0.3);
+      /* build740 — 검 바람 소리를 샘플로 보강(절차 소리 위에 낮게) */
+      this.playSample('sword_whoosh_light', {
+        gain: 0.20, rate: 1 / Math.max(0.6, pitch) * (G.rand ? G.rand(1.05, 0.95) : 1),
+      });
     },
 
     /* 타격 — light/heavy 두 계열은 서로 다른 게이트를 써서 같이 울릴 수 있게 한다 */
@@ -468,6 +613,13 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       n.connect(hp).connect(ng).connect(this._bus());
       n.start(t);
       n.stop(t + 0.16);
+
+      /* build740 — 절차적 타격 위에 실제 합성 샘플을 얹어 무게를 더한다.
+         같은 소리가 반복되지 않도록 매번 피치를 ±6% 흔린다. */
+      this.playSample(heavy ? 'hit_impact_heavy' : 'hit_slash_metal', {
+        gain: heavy ? 0.52 : 0.30,
+        rate: (G.rand ? G.rand(1.06, 0.94) : 1),
+      });
     },
 
     /* 마법 / 스킬 */
@@ -475,6 +627,7 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       if (!this.ctx || this.muted) return;
       if (!this._gateOk('magic', 0.08)) return;
       this.counts.magic++;
+      this.playSample('magic_skill_burst', { gain: 0.34, rate: G.rand ? G.rand(1.05, 0.95) : 1 });
       const ctx = this.ctx, t = ctx.currentTime;
       [660, 990, 1320].forEach((f, i) => {
         const o = ctx.createOscillator();

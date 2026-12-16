@@ -10,6 +10,9 @@
          items 배열은 그대로 두므로 기존 검증(길이·clear)과 호환된다. */
       this.emitted = 0;
       this.log = [];
+      /* ParticleFX 시트 재생 기록 — fx.log 와 분리해 기존 검증(로그 창)을 건드리지 않는다 */
+      this.sheetLog = [];
+      this.sheetCount = 0;
     }
 
     /* 지금 살아 있는 이펙트 개수 — 파티클 폭주 감시용 */
@@ -20,6 +23,8 @@
 
     _note(kind) {
       this.emitted++;
+      this.kindCount = this.kindCount || {};
+      this.kindCount[kind] = (this.kindCount[kind] || 0) + 1;
       this.log.push(kind);
       if (this.log.length > 160) this.log.shift();
     }
@@ -258,6 +263,61 @@
           rot: a,
         });
       }
+    }
+
+    /* ---------- ParticleFX 스프라이트 시트 이펙트 (2026-12-12) ----------
+       particlefx.studio 무료 시트를 격자에서 그대로 잘라 재생한다. 절차적 slash/hitSpark 와
+       같은 레이어에 얹히고(하이브리드), 시트가 아직 안 실렸으면 null 을 돌려주므로 호출부는
+       기존 그림을 그대로 쓰면 된다.
+         fps       : 재생 속도(기본 30 = 원본). 빠르게 읽히도록 40~46 을 준다
+         start/end : 재생 구간(프레임). 앞이 비어 있는 시트는 start 로 건너뛰고 끝도 잘라 쓴다
+         scale     : 배율 · sx/sy: 가로·세로 따로 · flip: 좌우 반전(왼쪽 보기)
+         rot       : 회전(rad) · anchorX/anchorY: 기준점(0.5 = 가운데)
+         travel/dir: 재생하는 동안 미끄러지는 거리(px) — 검기가 날아가는 느낌
+         fade      : 끝부분에서 서서히 사라지는 시간(초)
+       반환값: item(검증용 — obj/t) 또는 null */
+    sheet(kind, x, y, opts = {}) {
+      const S = G.Assets.fxSheets && G.Assets.fxSheets[kind];
+      if (!S || !S.frames || !S.frames.length) return null;
+      const o = Object.assign({
+        fps: S.fps || 30, start: 0, end: S.frames.length - 1, scale: 1, sx: null, sy: null,
+        flip: false, rot: 0, anchorX: 0.5, anchorY: 0.5, alpha: 1,
+        travel: 0, dir: 1, fade: 0.12, additive: true, tint: null,
+      }, opts);
+      const frames = S.frames.slice(Math.max(0, o.start), Math.min(S.frames.length - 1, o.end) + 1);
+      if (!frames.length) return null;
+      const sp = new PIXI.Sprite(frames[0]);
+      sp.anchor.set(o.anchorX, o.anchorY);
+      sp.x = x; sp.y = y;
+      sp.rotation = o.rot;
+      sp.scale.set((o.sx == null ? o.scale : o.sx) * (o.flip ? -1 : 1), o.sy == null ? o.scale : o.sy);
+      if (o.tint) sp.tint = o.tint;
+      if (o.additive) sp.blendMode = 'add';
+      sp.alpha = 0;
+      this.layer.addChild(sp);
+      const step = 1 / Math.max(1, o.fps);
+      const dur = frames.length / Math.max(1, o.fps);
+      const fadeT = Math.max(0.001, o.fade);
+      const item = {
+        obj: sp, kind: 'sheet', t: 0,
+        update: (dt) => {
+          item.t += dt;
+          if (item.t >= dur) return false;
+          const fi = Math.min(frames.length - 1, Math.floor(item.t / step));
+          if (sp.texture !== frames[fi]) sp.texture = frames[fi];
+          const inA = Math.min(1, item.t / 0.03);                    // 첫 프레임이 튀지 않게
+          const outA = Math.min(1, (dur - item.t) / fadeT);          // 마지막 프레임이 뚝 끊기지 않게
+          sp.alpha = o.alpha * inA * outA;
+          if (o.travel) sp.x = x + o.dir * o.travel * G.easeOutCubic(Math.min(1, item.t / (dur * 0.8)));
+          return true;
+        },
+      };
+      this.items.push(item);
+      // fx.log 는 기존 절차적 이펙트 종류만 담는다(기존 QA 창을 흘리지 않게) — 시트는 따로 센다
+      this.sheetCount = (this.sheetCount || 0) + 1;
+      this.sheetLog.push(kind);
+      if (this.sheetLog.length > 80) this.sheetLog.shift();
+      return item;
     }
 
     /* ---------- 임팩트 크로스 (Step 10-5) ----------
@@ -888,6 +948,209 @@
       this.items.push(item);
     }
 
+    /* ================================================================
+       궁극기 전기 연출 (build740 · 2026-12-16)
+       석중님 지시 "이펙트(화려한 전기 스펙트럼): 다층 번개 아크, 전기 스펙트럼 파동,
+       고휘도 글로우·스파크". 절차적으로 그리므로 새 이미지 파일이 필요 없다.
+       모두 기존 items 배열에 들어가 fx.count·fx.clear 규칙을 그대로 따른다.
+       ================================================================ */
+
+    /* 꺾은선 한 가닥을 만든다 — 중간점 변위(midpoint displacement)로 자연스러운 번개 모양 */
+    _boltPoints(x1, y1, x2, y2, jag, segs) {
+      let pts = [[x1, y1], [x2, y2]];
+      let amp = Math.hypot(x2 - x1, y2 - y1) * jag;
+      for (let s = 0; s < segs; s++) {
+        const next = [pts[0]];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+          /* 진행 방향의 수직으로 흔든다 */
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          const off = G.rand(amp, -amp);
+          next.push([mx + nx * off, my + ny * off], b);
+        }
+        pts = next;
+        amp *= 0.56;
+      }
+      return pts;
+    }
+
+    /* ---------- 다층 번개 아크 ----------
+       opts.color 코어 색 · opts.glow 바깥 번짐 · opts.width 굵기 · opts.jag 흔들림(0~0.4)
+       opts.dur 지속 · opts.branches 갈라지는 가지 수 · opts.regen 다시 그리는 간격(초) */
+    bolt(x1, y1, x2, y2, opts = {}) {
+      const o = Object.assign({
+        color: 0x8ff0ff, glow: 0x2f6bff, core: 0xffffff, width: 5, jag: 0.18,
+        dur: 0.18, segs: 5, branches: 2, regen: 0.045, alpha: 1, taper: 1,
+      }, opts);
+      const g = new PIXI.Graphics();
+      g.blendMode = 'add';
+      this.layer.addChild(g);
+      const stroke = (pts, w, color, alpha) => {
+        if (alpha <= 0.004) return;
+        g.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+        g.stroke({ width: w, color, alpha, cap: 'round', join: 'round' });
+      };
+      let regenT = 0;
+      const draw = (k) => {
+        g.clear();
+        const main = this._boltPoints(x1, y1, x2, y2, o.jag, o.segs);
+        /* 바깥 번짐 → 중간 → 흰 코어 (다층) */
+        stroke(main, o.width * 4.0 * k, o.glow, 0.07 * o.alpha);
+        stroke(main, o.width * 1.9 * k, o.glow, 0.16 * o.alpha);
+        stroke(main, o.width * 1.05 * k, o.color, 0.50 * o.alpha);
+        stroke(main, o.width * 0.34 * k, o.core, 0.62 * o.alpha);
+        /* 가지 — 본 줄기에서 갈라져 나가는 잔 아크 */
+        for (let b = 0; b < o.branches; b++) {
+          const at = main[Math.floor(G.rand(main.length - 2, 1))];
+          const ang = G.rand(G.TAU);
+          const L = G.rand(96, 34) * (o.width / 5);
+          const br = this._boltPoints(at[0], at[1], at[0] + Math.cos(ang) * L, at[1] + Math.sin(ang) * L, o.jag * 1.3, 3);
+          stroke(br, o.width * 1.1 * k, o.glow, 0.14 * o.alpha);
+          stroke(br, o.width * 0.5 * k, o.color, 0.42 * o.alpha);
+        }
+      };
+      draw(1);
+      this._note('bolt');
+      const item = {
+        obj: g, t: 0,
+        update: (dt) => {
+          item.t += dt;
+          const p = item.t / o.dur;
+          if (p >= 1) return false;
+          regenT -= dt;
+          const k = 1 - 0.55 * p;
+          if (regenT <= 0) { regenT = o.regen; draw(k); }
+          g.alpha = Math.pow(1 - p, 1.3);
+          return true;
+        },
+      };
+      this.items.push(item);
+      return item;
+    }
+
+    /* ---------- 하늘에서 내리꽂히는 번개 ----------
+       x,y 지점으로 위에서 여러 가닥이 떨어진다. opts.count 가닥 · opts.spread 좌우 폭 */
+    lightning(x, y, opts = {}) {
+      const o = Object.assign({ count: 5, spread: 120, height: 820, color: 0x9ff0ff,
+        glow: 0x3f7bff, width: 6, dur: 0.30, delay: 0 }, opts);
+      const fire = () => {
+        for (let i = 0; i < o.count; i++) {
+          const sx = x + G.rand(o.spread, -o.spread);
+          const sy = y - o.height - G.rand(160, 0);
+          this.bolt(sx, sy, x + G.rand(o.spread * 0.45, -o.spread * 0.45), y, {
+            color: o.color, glow: o.glow, width: o.width * G.rand(1.15, 0.6),
+            jag: 0.19, dur: o.dur * G.rand(1.25, 0.7), branches: 2, regen: 0.035,
+          });
+        }
+        /* 지면에 닿는 순간의 고휘도 점광 + 튀는 불티 */
+        this.glow(x, y - 12, 0xffffff, 260, 0.22);
+        this.sparkBurst(x, y - 12, o.color, 26, 900, -Math.PI / 2, { spread: 1.5, tex: 'spark' });
+      };
+      if (o.delay > 0) this._later(o.delay, fire);
+      else fire();
+      this._note('lightning');
+    }
+
+    /* 지연 실행용 최소 타이머 (battle 의 after 를 쓰지 않는 이펙트 내부 전용) */
+    _later(delay, fn) {
+      const item = {
+        obj: null, t: 0,
+        update: (dt) => {
+          item.t += dt;
+          if (item.t < delay) return true;
+          try { fn(); } catch (e) { /* 한 번 실패해도 게임은 계속 */ }
+          return false;
+        },
+      };
+      this.items.push(item);
+    }
+
+    /* ---------- 전기 스펙트럼 파동 -------------
+       톱니처럼 흔들리는 타원 링이 퍼져 나가며 색이 시안 → 보라 → 금빛으로 흐른다.
+       opts.rings 개수 · opts.maxRadius 퍼지는 거리 · opts.dur 지속 */
+    spectrum(x, y, opts = {}) {
+      const o = Object.assign({
+        rings: 3, maxRadius: 460, dur: 0.62, width: 7, squash: 0.42,
+        colors: [0x7ff4ff, 0xa98bff, 0xffd27a], stagger: 0.085,
+      }, opts);
+      for (let r = 0; r < o.rings; r++) {
+        const color = o.colors[r % o.colors.length];
+        const g = new PIXI.Graphics();
+        g.blendMode = 'add';
+        g.x = x; g.y = y;
+        this.layer.addChild(g);
+        const start = r * o.stagger;
+        let jitterT = 0;
+        const drawRing = (rad, alpha) => {
+          g.clear();
+          if (rad < 4) return;
+          const N = 46;
+          for (let layer = 0; layer < 3; layer++) {
+            const w = o.width * (layer === 0 ? 3.0 : layer === 1 ? 1.5 : 0.55);
+            const a = alpha * (layer === 0 ? 0.12 : layer === 1 ? 0.46 : 0.92);
+            const pts = [];
+            for (let i = 0; i <= N; i++) {
+              const ang = (i / N) * G.TAU;
+              const wob = 1 + Math.sin(ang * 7 + rad * 0.05) * 0.035 + G.rand(0.03, -0.03);
+              pts.push([Math.cos(ang) * rad * wob, Math.sin(ang) * rad * wob * o.squash]);
+            }
+            g.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+            g.closePath();
+            g.stroke({ width: w, color: layer === 2 ? 0xffffff : color, alpha: a });
+          }
+        };
+        this._note('spectrum');
+        const item = {
+          obj: g, t: 0,
+          update: (dt) => {
+            item.t += dt;
+            const p = G.clamp((item.t - start) / o.dur, 0, 1);
+            if (item.t < start) { g.alpha = 0; return true; }
+            const e = G.easeOutCubic(p);
+            const rad = 26 + (o.maxRadius - 26) * e;
+            g.alpha = Math.pow(1 - p, 1.15);
+            jitterT -= dt;
+            if (jitterT <= 0) { jitterT = 0.05; drawRing(rad, 1); }
+            return p < 1;
+          },
+        };
+        this.items.push(item);
+      }
+    }
+
+    /* ---------- 고휘도 글로우 (임팩트 점광) ---------- */
+    glow(x, y, color = 0xffffff, size = 220, dur = 0.26, opts = {}) {
+      const o = Object.assign({ grow: 1.7, alpha: 0.85, squash: 1 }, opts);
+      const s = new PIXI.Sprite(T().soft || T().glow);
+      s.anchor.set(0.5);
+      s.x = x; s.y = y;
+      s.tint = color;
+      s.blendMode = 'add';
+      s.width = size; s.height = size * o.squash;
+      s.alpha = o.alpha;
+      this.layer.addChild(s);
+      this._note('glow');
+      const item = {
+        obj: s, t: 0,
+        update: (dt) => {
+          item.t += dt;
+          const p = item.t / dur;
+          if (p >= 1) return false;
+          const k = 1 + (o.grow - 1) * G.easeOutCubic(p);
+          s.width = size * k; s.height = size * o.squash * k;
+          s.alpha = o.alpha * Math.pow(1 - p, 1.7);
+          return true;
+        },
+      };
+      this.items.push(item);
+      return item;
+    }
+
     update(dt) {
       for (let i = this.items.length - 1; i >= 0; i--) {
         const it = this.items[i];
@@ -902,6 +1165,7 @@
       this.items.forEach((it) => { if (it.obj) it.obj.destroy(); });
       this.items.length = 0;
       this.log.length = 0;
+      this.sheetLog.length = 0;
     }
   }
 

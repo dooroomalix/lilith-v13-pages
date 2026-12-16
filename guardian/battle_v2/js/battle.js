@@ -939,6 +939,24 @@
         color: 0xffffff, color2: 0xffffff, dur: 0.13, scale: 1.0, flip: f < 0,
       });
       this.fx.trail(hero, Object.assign({}, cfg, { ang: arcAng, spread: arcSpread, arc: ARC }), idx);
+      /* 2026-12-12 — ParticleFX 시트 검기(하이브리드). 카엘의 푸른 대검에만 얹는다 —
+         다른 네 수호자는 제 색(리아 보라·아라 주황·보른 적갈·세나 하늘)의 절차적 검기를 그대로 쓴다.
+         시트가 아직 안 실렸으면 null 이라 위의 절차적 검기만 남는다(로딩 중에도 그대로 동작). */
+      let fxSheet = null;
+      if (!air && hero.char && hero.char.key === 'kael') {
+        if (heavy) {
+          // 3타 내려찍기: 대검 스윕 — 바람 호가 앞을 쓸고 돌조각과 먼지 링이 바닥에 떨어진다
+          fxSheet = this.fx.sheet('sweep', cx + 54 * f, cy + 52, {
+            start: 8, end: 26, fps: 44, scale: 1.05, flip: f < 0, alpha: 1, fade: 0.18,
+          });
+        } else {
+          // 1·2타: 초승달 검기 — 타격 순간에 이미 터져 있는 프레임(4)부터 시작해 늦게 뜨지 않는다.
+          //   시트는 왼쪽으로 날아가는 그림이라 오른쪽(+1)을 볼 때 좌우를 뒤집어 꼬리가 뒤에 남게 한다.
+          fxSheet = this.fx.sheet('crescent', cx + 66 * f, cy + 56, {
+            start: 4, end: 17, fps: 46, scale: 0.92, flip: f > 0, alpha: 0.85, dir: f, travel: 150, fade: 0.14,
+          });
+        }
+      }
       // 타격 지점 섬광 (별 + 방사 버스트 + 스파크)
       const hx = cx + (reachDist - 20) * f;
       /* Step 10-2 — 공격 활성 프레임의 짧은 타점 범위 잔상 (검기 궤적과 같은 방향) */
@@ -1059,6 +1077,13 @@
       this._markHit(e.x, e.centerY, crit ? 0xffe9a8 : 0xbfe4ff);   // 누가 맞았는지 즉시 보이게 (Step 10-2)
       /* Step 10-5 — 맞은 자리에 임팩트 크로스 + 별 섬광 (3타·크리티컬은 크고 밝게) */
       const heavyHit = idx >= 2;
+      /* 2026-12-12 — ParticleFX 타격 시트: steel 초승달 + 호박색 버스트 + 칼날 방향으로 튀는 불티/파편 */
+      const hitSheet = this.fx.sheet('hit', e.x, e.centerY, {
+        start: 0, end: 13, fps: 44, scale: crit ? 0.52 : heavyHit ? 0.44 : 0.34,
+        flip: (hero.facing || 1) < 0, alpha: 0.62, fade: 0.1,
+      });
+      // 기존 X자 크로스는 그대로 둔다(이 게임의 타격 표식). 시트가 안고 있는 버스트와 겹치는
+      // 네 갈래 별 섬광만 시트에 맡긴다.
       this.fx.impactCross(e.x, e.centerY, {
         size: crit ? 195 : heavyHit ? 178 : 122,
         angle: G.rand(0.9, 0.35),
@@ -1066,7 +1091,7 @@
         dur: crit || heavyHit ? 0.2 : 0.15,
         glow: crit ? 0.6 : 0.4,
       });
-      if (!heavyHit || crit) this.fx.hitSpark(e.x, e.centerY, crit ? 0xffe0a0 : 0xdff2ff, crit ? 0.85 : 0.6, 0.17);
+      if (!hitSheet && (!heavyHit || crit)) this.fx.hitSpark(e.x, e.centerY, crit ? 0xffe0a0 : 0xdff2ff, crit ? 0.85 : 0.6, 0.17);
       if (air) {
         // 공중 공격은 적을 아래로 눌러 찍는 느낌을 더한다
         this.fx.debris(e.x, e.centerY + e.baseH * 0.3, 5, 0xbfe4ff, 0.9);
@@ -1097,6 +1122,12 @@
       this._markHit(this.boss.x, this.boss.centerY, crit ? 0xffe9a8 : 0xffc27a);
       /* Step 10-5 — 보스를 맞힌 타점에도 임팩트 크로스 (보스는 크게, 한결 밝게) */
       const heavyBoss = idx >= 2 || air;
+      /* 2026-12-12 — ParticleFX 타격 시트(보스는 몸집에 맞춰 크게). 시트가 칼자국·버스트를 안고 있으니
+         X자 크로스는 크리티컬에만, 네 갈래 별은 아예 시트에 맡긴다. */
+      const hitSheetB = this.fx.sheet('hit', this.boss.x, this.boss.centerY, {
+        start: 0, end: 13, fps: 44, scale: crit ? 0.62 : heavyBoss ? 0.56 : 0.44,
+        flip: (hero.facing || 1) < 0, alpha: 0.62, fade: 0.1,
+      });
       this.fx.impactCross(this.boss.x, this.boss.centerY, {
         size: crit ? 235 : heavyBoss ? 215 : 150,
         angle: G.rand(0.9, 0.35),
@@ -1104,7 +1135,7 @@
         dur: crit || heavyBoss ? 0.22 : 0.16,
         glow: crit ? 0.66 : 0.46,
       });
-      if (!heavyBoss || crit) this.fx.hitSpark(this.boss.x, this.boss.centerY, crit ? 0xffe0a0 : 0xffd9a8, crit ? 1.0 : 0.7, 0.19);
+      if (!hitSheetB && (!heavyBoss || crit)) this.fx.hitSpark(this.boss.x, this.boss.centerY, crit ? 0xffe0a0 : 0xffd9a8, crit ? 1.0 : 0.7, 0.19);
       if (crit) {
         this.fx.impactFrame(this.boss.x, this.boss.centerY, this.boss);
         if (this.time - (this._critPop || -9) > 0.3) {
@@ -1565,9 +1596,22 @@
       this.castX = h.x;
       const lock = { facing: f, fromX: h.x };
 
-      // 1) 사선 컷인 — 고른 캐릭터의 초상·이름·기술명
-      this._ultCutIn(C, gateLight);
-      this.flashImpact(gateLight ? .11 : .9, gateLight ? 0x77bdff : 0xffffff);
+      /* 궁극기 4대 요소 (2026-12-16 · build744, 08:17 지시)
+         ① 스킬 액션 모션 : 0.18~0.46초 도약(실제 좌표 이동) + 잔상 + 검기 궤적
+         ② 이펙트 : 다층 번개 아크 + 전기 스펙트럼 파동 + 고휘도 글로우·스파크
+         ③ 사운드 : 엔진 폭발음(ult_engine_blast) + 대검 바람 + 전격음
+         ④ 줌인 : 타격 지점으로 카메라 줌인(1.42배) + 약 1초 슬로우 */
+      this.ultLog = this.ultLog || [];
+      this._ultNote('cast', { tx: Math.round(tx), ty: Math.round(ty), kind });
+
+      // ── ① 도약 — 목표 앞까지 실제로 날아간다 (리그는 1.35초 ult 포즈) ──
+      const landX = G.clamp(tx - f * 150, 160, 1040);
+      h.ultLunge = { from: h.x, to: landX, t0: 0.18, t1: 0.46 };
+      this._ultNote('lunge', { from: Math.round(h.x), to: Math.round(landX) });
+
+      // 1) 사선 컷인 — 고른 캐릭터의 초상·이름·기술명 (도약을 가리지 않게 compact)
+      this._ultCutIn(C, true);
+      this.flashImpact(gateLight ? .11 : .58, gateLight ? 0x77bdff : 0xffffff);
       if (!gateLight) this.fx.cinematicCross();
       this.scene.zoomTo(1.08, 0.20);
       this.after(0.48, () => this.scene.zoomTo(1.0, 0.42));
@@ -1576,6 +1620,31 @@
         this.fx.ring(this.boss.x, this.boss.centerY, 0xffffff, 600, 0.78, 7);
       }
       this.summonActive = true;
+
+      // ── ③ 준비음 — 전기 스풀. 검에 전기가 모이며 튄다
+      G.Sfx.ultCharge();
+      for (let i = 0; i < 5; i++) {
+        this.after(0.06 + i * 0.075, () => {
+          const ax = h.x + f * G.rand(120, 40), ay = h.centerY - G.rand(80, 10);
+          this.fx.bolt(ax, ay, ax + G.rand(60, -60), ay + G.rand(70, -70), {
+            color: 0x9ff0ff, glow: 0x2f6bff, width: 3.2, dur: 0.12, branches: 1, jag: 0.26,
+          });
+        });
+      }
+      // 도약하며 검을 휘두르는 궤적 — 세 번, 서로 다른 각도
+      [0.24, 0.33, 0.41].forEach((tt, i) => this.after(tt, () => {
+        this.fx.slash(h.x + f * 30, h.centerY - 20, {
+          radius: 250, spread: 1.5, angle: (i - 1) * 0.5 - 0.2 * f, width: 30, dir: f,
+          color: C.colors.ult, color2: C.colors.ult2, edge: 0xffffff, dur: 0.2, flare: 1.25, flip: f < 0,
+        });
+        this.fx.sparkBurst(h.x + f * 20, h.centerY - 30, C.colors.ult2, 14, 560, null, { tex: 'spark' });
+        this.fx.bolt(h.x - f * 40, h.centerY - 120, h.x + f * 110, h.centerY + 40,
+          { color: 0x9ff0ff, glow: 0x3f7bff, width: 3.6, dur: 0.14, branches: 2 });
+      }));
+      this.after(0.20, () => {
+        G.Sfx.playSample && G.Sfx.playSample('sword_whoosh_heavy', { gain: 0.34, rate: 1.06 });
+        this._ultNote('leap');
+      });
       // 2) 소환 마법진 — 카엘의 폭쇄는 리아가 함께 내려찍는다 (기존 연출 유지)
       this.after(0.24, () => {
         if (kind === 'pillar' && C.key === 'kael') {
@@ -1588,70 +1657,9 @@
           this.fx.rune(h.x, h.y - 10, C.colors.ult, 140, 0.9);
         }
       });
-      // 3) 캐릭터별 궁극 연출
-      this.after(0.62, () => {
-        if (gateLight) {
-          this.fx.pillar(tx,ty-7,0x8250ff,640,.60,145);
-          this.fx.pillar(tx,ty-7,0xddd2ff,590,.36,48);
-          this.fx.shockRing(tx,ty-5,0xbf98ff,420,.53);
-          this.fx.groundBurst(tx,ty);
-          this.fx.debris(tx,ty-7,12,0xd1b4ff,1.15);
-          this.fx.sparkBurst(tx,ty-96,0xf0d7ff,27,640,-Math.PI/2,{tex:'spark',spread:1.25});
-          this.flashImpact(.23,0xcab0ff);
-          this._feel('ult', {stop:G.FEEL.ult.stop, shake:15, shakeDur:.24, punch:.04, dirY:.80});
-          if (this.scene.contactPush) this.scene.contactPush(tx,ty-140,.105,.32);
-          const contacts=this._skillHit(tx,ty,u.radius||280,dmg,{crit:true,color:C.colors.ult,knock:G.FEEL.ult.knock,...lock});
-          if(remasteredUlt&&contacts) this._remasterContact('keeper_ult',tx,1.06,.13);
-        } else if (kind === 'pillar') {
-          this.fx.pillar(tx, ty - 10, C.colors.ult2, 680, 1.05, 240);
-          this.fx.pillar(tx - 90, ty - 10, C.colors.ult, 520, 0.9, 110);
-          this.fx.pillar(tx + 90, ty - 10, C.colors.ult, 520, 0.9, 110);
-          this.fx.ring(tx, ty - 10, C.colors.ult, 400, 0.8, 12, 0.42);
-          this.fx.sparkBurst(tx, ty - 80, 0xffdfff, 64, 750);
-          this.fx.shockRing(tx, ty - 30, 0xffffff, 690, 0.6);
-          this.fx.groundBurst(tx, ty);
-          this.flashImpact(0.95, 0xffffff);
-          this.scene.zoomTo(1.06, 0.11);
-          this.after(0.14, () => this.scene.zoomTo(1, 0.34));
-          this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch, dirY: 0.45 });
-          this._skillHit(tx, ty, u.radius || 280, dmg, { crit: true, color: C.colors.ult, knock: G.FEEL.ult.knock, ...lock });
-        } else if (kind === 'blessing') {
-          this.fx.ring(h.x, h.y - 10, C.colors.ult, 460, 0.9, 14);
-          this.fx.pillar(h.x, h.y - 10, C.colors.ult2, 620, 1.0, 220);
-          this.fx.sparkBurst(h.x, h.y - 90, 0xfff0c0, 70, 720);
-          const heal = Math.round(h.hpMax * (u.heal || 0.4));
-          h.hp = Math.min(h.hpMax, h.hp + heal);
-          this.fx.damage(h.x, h.y - 170, heal, { color: 0x8effc0, size: 34 });
-          this.scene.shake(12, 0.5);
-          this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch });
-          this._skillHit(h.x, h.y, u.radius || 320, dmg, { crit: true, color: C.colors.ult, knock: 560, ...lock });
-        } else if (kind === 'quake') {
-          this.fx.shockRing(h.x, h.y - 6, C.colors.ult, 700, 0.8);
-          this.fx.shockRing(h.x, h.y - 6, 0xffffff, 460, 0.55);
-          this.fx.groundBurst(h.x, h.y);
-          this.fx.debris(h.x, h.y, 16, 0xffcf9a, 1.3);
-          this.fx.sparkBurst(h.x, h.y - 40, C.colors.ult2, 60, 800);
-          this.scene.shake(20, 0.7, { dirY: 0.9 });
-          this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch, dirY: 0.7 });
-          this._skillHit(h.x, h.y, u.radius || 340, dmg, { crit: true, color: C.colors.ult2, knock: 340, stun: u.stun || 2, ...lock });
-        } else if (kind === 'hunt') {
-          for (let i = 0; i < 5; i++) {
-            this.after(i * 0.09, () => {
-              const ex = tx + G.rand(90, -90), ey = ty + G.rand(30, -30);
-              this.fx.slash(ex - 60, ey - 90, { radius: 220, spread: 1.5, angle: G.rand(0.6, -0.6), width: 20,
-                color: C.colors.slash, color2: C.colors.slash2, edge: 0xffffff, dur: 0.18 });
-              this.fx.sparkBurst(ex, ey - 90, 0xdff2ff, 20, 520);
-            });
-          }
-          this.scene.shake(14, 0.5);
-          this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur, punch: G.FEEL.ult.punch });
-          this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5, ...lock });
-        }
-        if(!remasteredUlt) G.Sfx.hit(true);
-        this.combo += 3;
-        this.comboT = 2.8;
-        this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
-      });
+      // 3) 타격 — 착지 순간 (0.62초). 연출은 _ultImpact 한 곳에 모은다.
+      this.after(0.62, () => this._ultImpact(tx, ty, C, u, dmg, lock, kind, h,
+        { gateLight, remasteredUlt }));
       this.after(1.14, () => {
         if (gateLight) {
           this.fx.sparkBurst(tx,ty-42,0xac9ae8,9,170,-Math.PI/2,{spread:1.2});
@@ -1663,6 +1671,121 @@
       });
       this.after(1.9, () => { this.summonActive = false; });
       return true;
+    }
+
+    /* 궁극기 타격 한 번 — 4대 요소 중 ②③④가 여기에 모인다.
+       캐릭터별 결(kind)은 그대로 두고, 그 위에 번개·스펙트럼·줌인·슬로우를 공통으로 얹는다. */
+    _ultImpact(tx, ty, C, u, dmg, lock, kind, h, opt = {}) {
+      const gateLight = !!opt.gateLight;
+      const remasteredUlt = opt.remasteredUlt || null;
+      const impactAt = { x: tx, y: ty - 90 };
+      /* ④ 줌인 — 화면이 타격 지점으로 밀려 들어간다(1.42배) */
+      this.scene.zoomTo(1.42, 0.16, impactAt);
+      this.scene.punch(0.055, 0.24);
+      this.scene.shake(26, 0.66, { dirY: 0.55 });
+      this.flashImpact(0.58, 0xffffff);
+      this._ultNote('impact', { zoom: 1.42 });
+
+      /* ② 다층 번개 아크 — 위에서 7가닥, 좌우에서 추가로 내리친다 */
+      this.fx.lightning(tx, ty - 6, { count: 4, spread: 105, width: 4.6, dur: 0.26, height: 560,
+        color: 0x8ff0ff, glow: 0x2f6bff });
+      this.after(0.05, () => this.fx.lightning(tx - 130, ty - 4, { count: 2, spread: 55, width: 3.2, dur: 0.20, height: 470,
+        color: 0xc3a4ff, glow: 0x7a4bff }));
+      this.after(0.11, () => this.fx.lightning(tx + 140, ty - 4, { count: 2, spread: 55, width: 3.2, dur: 0.20, height: 470,
+        color: 0xffe0a0, glow: 0xff9d3d }));
+      G.Sfx.ultZap(0.34);
+      this.after(0.07, () => G.Sfx.ultZap(0.22));
+      /* ② 전기 스펙트럼 파동 — 시안 → 보라 → 금빛으로 퍼진다 (지면·허공 두 겹) */
+      this.fx.spectrum(tx, ty - 10, { rings: 3, maxRadius: 620, dur: 0.78, width: 10, stagger: 0.09 });
+      this.fx.spectrum(tx, ty - 170, { rings: 2, maxRadius: 380, dur: 0.6, width: 7, squash: 0.68, stagger: 0.08 });
+      /* ② 고휘도 글로우·스파크 */
+      this.fx.glow(tx, ty - 80, 0xffffff, 260, 0.26, { alpha: 0.5 });
+      this.fx.glow(tx, ty - 80, C.colors.ult2, 520, 0.5, { alpha: 0.34 });
+      this.fx.sparkBurst(tx, ty - 90, 0xffffff, 40, 1180, -Math.PI / 2, { spread: 1.5, tex: 'spark' });
+      this.fx.sparkBurst(tx, ty - 20, C.colors.ult2, 34, 820);
+
+      /* 캐릭터별 결 — 기존 연출을 그대로 유지한다 */
+      if (gateLight) {
+        this.fx.pillar(tx, ty - 7, 0x8250ff, 640, .60, 145);
+        this.fx.pillar(tx, ty - 7, 0xddd2ff, 590, .36, 48);
+        this.fx.shockRing(tx, ty - 5, 0xbf98ff, 420, .53);
+        this.fx.groundBurst(tx, ty);
+        this.fx.debris(tx, ty - 7, 12, 0xd1b4ff, 1.15);
+        if (this.scene.contactPush) this.scene.contactPush(tx, ty - 140, .105, .32);
+        const contacts = this._skillHit(tx, ty, u.radius || 280, dmg,
+          { crit: true, color: C.colors.ult, knock: G.FEEL.ult.knock, ...lock });
+        if (remasteredUlt && contacts) this._remasterContact('keeper_ult', tx, 1.06, .13);
+      } else if (kind === 'pillar') {
+        this.fx.pillar(tx, ty - 10, C.colors.ult2, 680, 1.05, 240);
+        this.fx.pillar(tx - 90, ty - 10, C.colors.ult, 520, 0.9, 110);
+        this.fx.pillar(tx + 90, ty - 10, C.colors.ult, 520, 0.9, 110);
+        this.fx.ring(tx, ty - 10, C.colors.ult, 400, 0.8, 12, 0.42);
+        this.fx.shockRing(tx, ty - 30, 0xffffff, 690, 0.6);
+        this.fx.groundBurst(tx, ty);
+        const contacts = this._skillHit(tx, ty, u.radius || 280, dmg,
+          { crit: true, color: C.colors.ult, knock: G.FEEL.ult.knock, ...lock });
+        if (remasteredUlt && contacts) this._remasterContact('keeper_ult', tx, 1.06, .13);
+      } else if (kind === 'blessing') {
+        this.fx.ring(h.x, h.y - 10, C.colors.ult, 460, 0.9, 14);
+        this.fx.pillar(h.x, h.y - 10, C.colors.ult2, 620, 1.0, 220);
+        this.fx.sparkBurst(h.x, h.y - 90, 0xfff0c0, 70, 720);
+        const heal = Math.round(h.hpMax * (u.heal || 0.4));
+        h.hp = Math.min(h.hpMax, h.hp + heal);
+        this.fx.damage(h.x, h.y - 170, heal, { color: 0x8effc0, size: 34 });
+        this._skillHit(h.x, h.y, u.radius || 320, dmg, { crit: true, color: C.colors.ult, knock: 560, ...lock });
+      } else if (kind === 'quake') {
+        this.fx.shockRing(h.x, h.y - 6, C.colors.ult, 700, 0.8);
+        this.fx.shockRing(h.x, h.y - 6, 0xffffff, 460, 0.55);
+        this.fx.groundBurst(h.x, h.y);
+        this.fx.debris(h.x, h.y, 16, 0xffcf9a, 1.3);
+        this._skillHit(h.x, h.y, u.radius || 340, dmg, { crit: true, color: C.colors.ult2, knock: 340, stun: u.stun || 2, ...lock });
+      } else if (kind === 'hunt') {
+        for (let i = 0; i < 5; i++) {
+          this.after(i * 0.09, () => {
+            const ex = tx + G.rand(90, -90), ey = ty + G.rand(30, -30);
+            this.fx.slash(ex - 60, ey - 90, { radius: 220, spread: 1.5, angle: G.rand(0.6, -0.6), width: 20,
+              color: C.colors.slash, color2: C.colors.slash2, edge: 0xffffff, dur: 0.18 });
+            this.fx.sparkBurst(ex, ey - 90, 0xdff2ff, 20, 520);
+          });
+        }
+        this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5, ...lock });
+      }
+      if (this.fx.sheet) {
+        this.fx.sheet('sweep', tx, ty - 110, { start: 8, end: 26, fps: 46, scale: 1.35, alpha: 0.9, rot: -0.25 });
+      }
+
+      /* ③ 엔진 폭발음 — 중저음 임팩트 (새 합성 샘플) + 절차적 히트.
+         다른 개발선의 리마스터 큐(레이어드)가 있으면 그 위에 얹히고, 없으면 단독으로 난다. */
+      G.Sfx.ultBlast();
+      if (!remasteredUlt) G.Sfx.hit(true);
+
+      /* ④ 약 1초 슬로우 — 타격 프레임부터 세계가 천천히 흐른다 */
+      this.slowT = Math.max(this.slowT || 0, 1.0);
+      this.feelLog.push({ t: +this.time.toFixed(3), kind: 'ultSlow', stop: 0, shake: 0, punch: 0,
+        dir: 0, dirY: 0, combo: this.combo });
+      if (this.feelLog.length > 200) this.feelLog.shift();
+
+      /* 타격감(히트스톱·셰이크) — 기존 값 유지 */
+      this._feel('ult', { stop: G.FEEL.ult.stop, shake: G.FEEL.ult.shake, shakeDur: G.FEEL.ult.shakeDur,
+        punch: G.FEEL.ult.punch, dirY: 0.55 });
+      this.combo += 3;
+      this.comboT = 2.8;
+      this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
+      /* 줌을 풀어 준다 — 느린 화면에서 천천히 빠져나온다 */
+      this.after(0.55, () => this.scene.zoomTo(1.0, 0.85));
+    }
+
+    _ultNote(phase, extra) {
+      this.ultLog = this.ultLog || [];
+      const k = this.kael;
+      this.ultLog.push(Object.assign({
+        phase, t: +this.time.toFixed(3),
+        x: k ? Math.round(k.x) : null, stateT: k ? +k.stateT.toFixed(2) : null,
+        zoom: +this.scene.zoom.toFixed(3), camX: +(this.scene.camShift.x).toFixed(1),
+        slowT: +(this.slowT || 0).toFixed(2), fx: this.fx.count,
+      }, extra || {}));
+      if (this.ultLog.length > 40) this.ultLog.shift();
+      return this.ultLog[this.ultLog.length - 1];
     }
 
     /* ---------------- 리아 협동 · 성광 협공 (Step 4-3) ----------------
@@ -2195,8 +2318,11 @@
     }
 
     /* 궁극기 사선 컷인 — 고른 캐릭터의 초상·이름·기술명 (Step 7) */
-    _ultCutIn(C, compact = false) {
+    _ultCutIn(C, compact = false, timing = null) {
       if (this.cutin) { this.cutin.destroy({ children: true }); this.cutin = null; }
+      /* 컷인 길이 — compact(궁극기)는 0.22+0.17초로 짧게 잡혀 도약·강타를 가리지 않는다.
+         timing 을 직접 주면 그 값이 우선한다. */
+      this._cutTiming = timing || null;
       const c = new PIXI.Container();
       c.zIndex = 15;
       const band = new PIXI.Graphics();
@@ -2480,7 +2606,7 @@
         const sp = 260;
         this.kael.moveSpeed = Math.abs(mx) * sp;
         this.kael.move(mx * sp, my * sp, dt);
-      } else if (this.autoMode === 'manual' && (this.kael.vx || this.kael.vy || this.kael.state === 'move')) {
+      } else if (this.autoMode === 'manual' && !kaelUlt && !this._kaelUltToken && (this.kael.vx || this.kael.vy || this.kael.state === 'move')) {
         this.kael.move(0, 0, dt);
       } else if (this.autoMode !== 'manual' && !this.avoiding && !kaelUlt && !this.kael._parkFx && !this.duelLab?.active && !this.kael._guard) {
         this._autoMove(dt);
@@ -2523,9 +2649,10 @@
 
       // 컷인 연출
       if (this.cutin) {
+        const CT = this._cutTiming || { hold: this.cutHold ?? .85, out: this.cutExit ?? .28 };
         this.cutT += realDt;
         const tin = G.clamp(this.cutT / 0.18, 0, 1);
-        const hold = this.cutHold ?? .85, exit = this.cutExit ?? .28;
+        const hold = CT.hold, exit = CT.out;
         const tout = G.clamp((this.cutT - hold) / exit, 0, 1);
         this.cutin.x = -640 * (1 - G.easeOutCubic(tin)) - 320 * G.easeInCubic(tout);
         this.cutin.alpha = (this.cutT < hold ? G.clamp(this.cutT / 0.12, 0, 1) : 1 - tout);

@@ -283,6 +283,33 @@
         zone: game.zoneInfo ? game.zoneInfo() : null,
         coop: game.coopState ? game.coopState() : null,
       }),
+      /* build740 — 궁극기 4대 요소 검증용 한 번에 보기 */
+      ultInfo: () => {
+        const k = game.kael;
+        const rd = (k && k.rig && k.rig.debug) ? k.rig.debug() : null;
+        return {
+          state: k ? k.state : null,
+          stateT: k ? +k.stateT.toFixed(3) : null,
+          x: k ? Math.round(k.x) : null,
+          pose: rd ? rd.pose : null,
+          body: rd ? rd.body : null,
+          ghosts: game.fx.ghosts,
+          fxCount: game.fx.count,
+          fxLog: game.fx.log.slice(-12),
+          fxKinds: Object.assign({}, game.fx.kindCount || {}),
+          zoom: +game.scene.zoom.toFixed(3),
+          camShift: { x: +game.scene.camShift.x.toFixed(1), y: +game.scene.camShift.y.toFixed(1) },
+          slowT: +(game.slowT || 0).toFixed(2),
+          hitStop: +game.hitStop.toFixed(3),
+          time: +game.time.toFixed(3),
+          ult: (game.ultLog || []).slice(-10),
+          sfx: G.Sfx.counts,
+          samples: G.Sfx.sampleCount === undefined ? null : G.Sfx.sampleCount,
+          sampleLog: (G.Sfx.sampleLog || []).slice(-8),
+          cueCount: (G.Sfx._cueLog || []).length,
+          sheets: game.fx.sheetLog.slice(-6),
+        };
+      },
       animInfo: () => Object.fromEntries(Object.entries(G.Assets.anim).map(([k, v]) => [k, { n: v.frames.length, fw: v.fw, fh: v.fh }])),
       dismissIntro: () => game._dismissIntro(),
       stopTicker: () => app.ticker.stop(),

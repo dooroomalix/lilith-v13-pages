@@ -606,17 +606,30 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
           this.weaponGlow.alpha = 0;
         }
       } else if (this.state === 'ult') {
-        // 궁극기 자세 — 0.9초 뒤 복귀 (리그는 그동안 ult 포즈)
-        if (this.stateT > 0.9) this.state = 'idle';
-        bob += Math.sin(G.clamp(this.stateT / 0.9, 0, 1) * Math.PI) * 5;
-        /* Step 31 — 궁극기는 잔상을 세 장(더 밝게, 더 오래) */
-        const up = G.clamp(this.stateT / 0.9, 0, 1);
-        if (!this._ultGhost) this._ultGhost = 0;
-        if (this._ultGhost < 3 && up >= 0.55 + this._ultGhost * 0.11) {
-          this._ultGhost++;
-          this.ghost(0xd8c8ff, 0.46 - this._ultGhost * 0.07, 0.30);
+        /* 궁극기 (build740) — 1.35초 클립. 도약(0.18~0.44)에서 실제로 앞으로 날아가
+           목표 지점 가까이 착지하고, 그 경로에 잔상을 남긴다. 타격은 0.62초(p≈0.46). */
+        const ULT_DUR = 1.35;
+        if (this.stateT > ULT_DUR) { this.state = 'idle'; this.ultLunge = null; }
+        const up = G.clamp(this.stateT / ULT_DUR, 0, 1);
+        bob += Math.sin(up * Math.PI) * 5;
+        if (this.ultLunge) {
+          const L = this.ultLunge;
+          const q = G.clamp((this.stateT - L.t0) / Math.max(0.001, L.t1 - L.t0), 0, 1);
+          /* 출발은 느리고 착지는 빠르게 — 도약 궤도(easeInOut) */
+          this.x = G.clamp(G.lerp(L.from, L.to, G.easeInOutQuad(q)), 120, 1040);
         }
-        if (up < 0.2) this._ultGhost = 0;
+        /* 잔상 — 도약 구간 네 장(밝고 길게), 내려꽂기 순간 한 장 */
+        if (!this._ultGhost) this._ultGhost = 0;
+        const GH = [0.20, 0.29, 0.37, 0.44];
+        if (this._ultGhost < GH.length && up >= GH[this._ultGhost]) {
+          this._ultGhost++;
+          this.ghost(0xd8c8ff, 0.34 - this._ultGhost * 0.05, 0.24);
+        }
+        if (up >= 0.455 && !this._ultSlamGhost) {
+          this._ultSlamGhost = 1;
+          this.ghost(0xbfe4ff, 0.30, 0.20);
+        }
+        if (up < 0.1) { this._ultGhost = 0; this._ultSlamGhost = 0; }
       } else if (this.state === 'dodge') {
         const p = G.clamp(this.stateT / 0.30, 0, 1);
         const v = this._dodgeVector;
@@ -809,7 +822,7 @@ G.KaelActions = {"combo":["rush_thrust","rising_cut","wheel_slam"],"actions":{"r
         st = this._dodgeVector ? 'kaelSlip' : 'dodge'; p = G.clamp(this.stateT / 0.30, 0, 1);
         cfg.dodgeForward = this._dodgeVector && this._dodgeVector.x*this.facing > 8;
       } else if (this.state === 'ult') {
-        st = 'ult'; p = G.clamp(this.stateT / 0.9, 0, 1);
+        st = 'ult'; p = G.clamp(this.stateT / 1.35, 0, 1);
       } else if (this.state === 'dead') {
         st = 'dead'; p = G.clamp(this.stateT / 0.9, 0, 1);
       } else if(this._parkFx?.kind==='dash') {

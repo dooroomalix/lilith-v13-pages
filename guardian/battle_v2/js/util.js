@@ -3,7 +3,7 @@
  */
 window.G = window.G || {};
 
-G.VERSION = 'v5.34.9-build743';
+G.VERSION = 'v5.35.0-build744';
 G.ASSET_V = 'a5.24.0';   // 이미지/시트 캐시 무효화용 (에셋을 갱신하면 올린다 — Step 15에서 리그 가중치 합 정규화)
 G.W = 1280;
 G.H = 720;

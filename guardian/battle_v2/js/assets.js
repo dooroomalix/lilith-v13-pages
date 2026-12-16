@@ -97,6 +97,7 @@
     animMeta: null,
     sd: {},
     seq: {},
+    fxSheets: {},        // ParticleFX 시트 이펙트 (assets/fx_particlefx/MANIFEST.json)
     total: 0,
     loaded: 0,
     _imgCache: {},
@@ -168,9 +169,52 @@
 
     /* 보스/몬스터 추가 프레임은 첫 화면이 뜬 뒤 비동기로 */
     async loadLazy() {
+      // ParticleFX 시트는 같은 시점에 병렬로 — 첫 화면·로딩 바를 붙잡지 않는다
+      this.loadFxSheets();
       for (const k of ANIM_LAZY) {
         try { await this._loadAnim(k, () => {}); } catch (e) { console.warn('lazy anim', k, e.message); }
       }
+    },
+
+    /* ParticleFX 스프라이트 시트 로드 (2026-12-12)
+       particlefx.studio 무료 계정에서 받은 평범한 격자 시트(PNG SHEET)를 칸 단위로 잘라 둔다.
+       · 칸 크기·프레임 수·순서(row-major)는 MANIFEST.json 이 정답 — Roblox 8x8 안내는
+         로블록스 전용 파일 이야기라 이 시트에는 해당하지 않는다.
+       · 아직 없으면 fx.js 의 sheet() 가 null 을 돌려주고, 호출부는 기존 절차적 검기를 그대로 쓴다. */
+    async loadFxSheets() {
+      if (this._fxLoading) return this.fxSheets;
+      this._fxLoading = true;
+      try {
+        const res = await fetch('assets/fx_particlefx/MANIFEST.json', { cache: 'no-cache' });
+        const man = await res.json();
+        const list = Object.entries(man.sheets || {});
+        await Promise.all(list.map(async ([key, info]) => {
+          const img = await this._img('assets/fx_particlefx/' + (info.webp || info.file));
+          const base = PIXI.Texture.from(img);
+          base.source.scaleMode = 'linear';
+          const frames = [];
+          for (let i = 0; i < info.frames; i++) {
+            const c = i % info.cols;
+            const r = Math.floor(i / info.cols);
+            frames.push(new PIXI.Texture({
+              source: base.source,
+              frame: new PIXI.Rectangle(c * info.frame_w, r * info.frame_h, info.frame_w, info.frame_h),
+            }));
+          }
+          this.fxSheets[key] = {
+            key, frames, cols: info.cols, rows: info.rows,
+            fw: info.frame_w, fh: info.frame_h,
+            fps: info.fps || 30, count: info.frames, duration: info.duration_s,
+            contentFrames: info.content_frames || info.frames,
+            firstVisible: info.first_visible_frame || 0,
+            title: info.title || key, page: info.page || '',
+          };
+        }));
+      } catch (e) {
+        console.warn('fx sheets', e.message);
+      }
+      this._fxLoading = false;
+      return this.fxSheets;
     },
 
     /* 아직 안 받은 동작을 쓰려 할 때: 지금 있는 프레임으로 버티고 뒤에서 받는다 */

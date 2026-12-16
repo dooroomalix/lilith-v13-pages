@@ -495,6 +495,10 @@
       this.motes = [];
       this.focus = 0;       // 캐릭터 x 기준 시차 오프셋
       this._focusTarget = 0;
+      /* build740 — 타격 지점 줌인용 카메라 이동량 (궁극기). 0 이면 종전과 완전히 같다. */
+      this.camShift = { x: 0, y: 0 };
+      this._camTo = { x: 0, y: 0 };
+      this._camFrom = { x: 0, y: 0 };
       this._build();
     }
 
@@ -804,6 +808,7 @@
       this.punchAmp = 0; this.punchT = 0; this.punchDur = 0; this.punchZ = 1;
       this.contactCam = null; this.contactZoom = 1;
       this.shakeOff.x = 0; this.shakeOff.y = 0;
+      this.camShift = { x: 0, y: 0 }; this._camTo = { x: 0, y: 0 }; this._camFrom = { x: 0, y: 0 };
       const c = this._camCenter();
       this.world.pivot.set(c.x, c.y);
       this.world.position.set(c.x, c.y);
@@ -832,11 +837,34 @@
       return { x: Math.max(0, bx - pad), y: Math.max(0, by - pad) };
     }
 
-    zoomTo(z, dur) {
+    /* 줌. focus 를 주면 그 월드 좌표가 화면 가운데로 오도록 카메라도 함께 밀린다.
+       (궁극기 타격 지점 줌인 — build740)  창이 월드 밖으로 나가지 않게 클램프한다. */
+    zoomTo(z, dur, focus = null) {
       this._zoomFrom = this.zoom;
       this._zoomTo = z;
       this._zoomT = 0;
       this._zoomDur = dur;
+      this._camFrom = { x: this.camShift.x, y: this.camShift.y };
+      if (focus) {
+        const c = this._camCenter();
+        const f = this.focusClamp(focus.x, focus.y, z);
+        this._camTo = { x: f.x - c.x, y: f.y - c.y };
+      } else {
+        this._camTo = { x: 0, y: 0 };
+      }
+    }
+
+    /* 줌 배율 z 에서 카메라 중심이 갈 수 있는 범위 — 창이 월드 밖으로 나가면 검은 빈틈이 생긴다 */
+    focusClamp(x, y, z) {
+      const c = G.VIEW && G.VIEW.cam;
+      const visW = (c && c.active) ? c.visW : G.W;
+      const visH = (c && c.active) ? c.visH : G.H;
+      const w = Math.min(G.W, visW / Math.max(1, z));
+      const h = Math.min(G.H, visH / Math.max(1, z));
+      return {
+        x: w >= G.W ? G.W / 2 : G.clamp(x, w / 2, G.W - w / 2),
+        y: h >= G.H ? G.H / 2 : G.clamp(y, h / 2, G.H - h / 2),
+      };
     }
 
     /* 카메라 초점 (캐릭터 x) — 레이어별 시차 */
@@ -894,7 +922,12 @@
       if (this._zoomDur) {
         this._zoomT += dt;
         const p = G.clamp(this._zoomT / this._zoomDur, 0, 1);
-        this.zoom = G.lerp(this._zoomFrom, this._zoomTo, G.easeOutCubic(p));
+        const e = G.easeOutCubic(p);
+        this.zoom = G.lerp(this._zoomFrom, this._zoomTo, e);
+        this.camShift = {
+          x: G.lerp(this._camFrom.x, this._camTo.x, e),
+          y: G.lerp(this._camFrom.y, this._camTo.y, e),
+        };
         if (p >= 1) this._zoomDur = 0;
       }
 
@@ -902,8 +935,11 @@
 
       /* 카메라: 줌(연출×펀치) + 흔들림 — 축은 세로 추적 카메라의 보이는 창 중심 */
       const center = this._camCenter();
+      /* 카메라 중심 — build744 궁극기 줌인이 쓰는 camShift 를 먼저 얹고,
+         그 위에 다른 개발선의 접촉 줌(contactCam) 을 곱한다. 둘 다 없으면 종전 그대로. */
+      const base = { x: center.x + this.camShift.x, y: center.y + this.camShift.y };
       const shot = this.contactCam;
-      let anchor = center;
+      let anchor = base;
       this.contactZoom = 1;
       if (shot) {
         shot.elapsed += cameraDt;
@@ -913,15 +949,15 @@
         this.contactZoom += shot.amount*rise*rise*(3-2*rise)*fall*fall*(3-2*fall);
         const c = G.VIEW && G.VIEW.cam;
         const w = c && c.active ? c.visW : G.W, h = c && c.active ? c.visH : G.H;
-        anchor = {x:G.clamp(shot.x,center.x-w*.22,center.x+w*.22),
-                  y:G.clamp(shot.y,center.y-h*.22,center.y+h*.22)};
+        anchor = {x:G.clamp(shot.x,base.x-w*.22,base.x+w*.22),
+                  y:G.clamp(shot.y,base.y-h*.22,base.y+h*.22)};
         if (p >= 1) this.contactCam = null;
       }
       const z = this.zoom * punchZ;
-      this.world.pivot.set(center.x, center.y);
+      this.world.pivot.set(base.x, base.y);
       this.world.scale.set(z * this.contactZoom);
-      this.world.position.set(center.x + shakeX + (center.x-anchor.x)*(this.contactZoom-1)*z,
-        center.y + shakeY + (center.y-anchor.y)*(this.contactZoom-1)*z);
+      this.world.position.set(base.x + shakeX + (base.x-anchor.x)*(this.contactZoom-1)*z,
+        base.y + shakeY + (base.y-anchor.y)*(this.contactZoom-1)*z);
 
       // 레이어 시차
       this.skyLayer.x = -this.focus * 0.05 + Math.sin(t * 0.16) * 4;
