@@ -154,6 +154,9 @@
         ring: () => this._ringTex(),
         shadow: () => this._shadowTex(),
         halo: () => this._haloTex(),
+        /* build746 — 궁극기 "면" 이펙트용 두께 있는 띠(테두리가 아니라 폭을 가진 원환).
+           선(stroke) 대신 이 텍스처를 키워 퍼뜨려 파동을 면적으로 보여 준다. */
+        band: () => this._bandTex(),
         mist: () => this._mistTex(),
         spark: () => this._sparkTex(),
         shard: () => this._shardTex(),
@@ -376,6 +379,25 @@
       x.setTransform(1, 0, 0, h / w, 0, 0);
       x.fillStyle = g;
       x.fillRect(0, 0, w, w);
+      return PIXI.Texture.from(c);
+    },
+
+    /* 두께를 가진 원환(도넛) — 가운데는 비고, 띠 구간만 부드럽게 밝다.
+       궁극기 폭발 파동을 '선'이 아닌 '면'으로 키울 때 쓴다. */
+    _bandTex() {
+      const s = 256;
+      const c = this._canvas(s, s);
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      g.addColorStop(0.00, 'rgba(255,255,255,0)');
+      g.addColorStop(0.46, 'rgba(255,255,255,0.02)');
+      g.addColorStop(0.62, 'rgba(255,255,255,0.30)');
+      g.addColorStop(0.76, 'rgba(255,255,255,0.85)');
+      g.addColorStop(0.86, 'rgba(255,255,255,0.42)');
+      g.addColorStop(0.95, 'rgba(255,255,255,0.08)');
+      g.addColorStop(1.00, 'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, s, s);
       return PIXI.Texture.from(c);
     },
 

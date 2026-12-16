@@ -298,7 +298,13 @@
           fxLog: game.fx.log.slice(-12),
           fxKinds: Object.assign({}, game.fx.kindCount || {}),
           zoom: +game.scene.zoom.toFixed(3),
+          zoomEff: +(game.scene.zoom * (game.scene.punchZ || 1)).toFixed(3),
           camShift: { x: +game.scene.camShift.x.toFixed(1), y: +game.scene.camShift.y.toFixed(1) },
+          /* build746 — 카엘·보스가 실제 화면 어디에 있는지 (프레임 이탈 실측) */
+          kaelScreen: (k ? (() => { const q = game.scene.worldToScreen(k.x, k.centerY); return { x: +q.x.toFixed(1), y: +q.y.toFixed(1) }; })() : null),
+          bossScreen: (game.boss ? (() => { const q = game.scene.worldToScreen(game.boss.x, game.boss.centerY); return { x: +q.x.toFixed(1), y: +q.y.toFixed(1) }; })() : null),
+          frameSpan: game.scene._frameSpan || null,
+          ultPlanLog: (G.Sfx._ultPlanLog || []).slice(-8),
           slowT: +(game.slowT || 0).toFixed(2),
           hitStop: +game.hitStop.toFixed(3),
           time: +game.time.toFixed(3),

@@ -39,7 +39,8 @@
       this.bossTeleLayer = new PIXI.Container();
       this.bossTeleLayer.zIndex = 515;
       this.scene.world.addChildAt(this.bossTeleLayer, 4);
-      this.fx = new G.Fx(this.scene.fxLayer);
+      /* build746 — 궁극기 원판·돔은 캐릭터 '뒤'로 보내 카엘이 폭발에 먹히지 않게 한다. */
+      this.fx = new G.Fx(this.scene.fxLayer, this.scene.fxBackLayer);
 
       // 2.5D 판정 디버그 (H 키 / HUD [판정] 버튼) — 발밑 좌표·타점/피격 박스 표시용. 기본 OFF
       this.debugBoxes = false;
@@ -1585,7 +1586,10 @@
 
       const target = this._densestTarget(true);
       const f = h.facing || 1;
-      const tx = target ? G.clamp(target.x, 260, 1060) : G.clamp(h.x + 380 * (h.facing || 1), 260, 1060);
+      /* 타격 지점은 화면 가운데 띠(300~985) 안으로 잡는다 — 카메라는 월드 밖으로 나갈 수 없어서
+         가장자리에서 터뜨리면 폭발이 화면 밖으로 잘린다(build746). AoE 반경(280~340)이 그대로라
+         화면 맨 끝의 적도 여전히 맞는다. */
+      const tx = target ? G.clamp(target.x, 300, 985) : G.clamp(h.x + 380 * (h.facing || 1), 300, 985);
       const ty = target ? target.y : G.GROUND_Y;
       const dmg = Math.round(h.atk * (u.dmg || 3));
       const kind = u.kind;
@@ -1611,35 +1615,66 @@
 
       // 1) 사선 컷인 — 고른 캐릭터의 초상·이름·기술명 (도약을 가리지 않게 compact)
       this._ultCutIn(C, true);
-      this.flashImpact(gateLight ? .11 : .58, gateLight ? 0x77bdff : 0xffffff);
+      this.flashImpact(gateLight ? .11 : .34, gateLight ? 0x77bdff : 0xffffff);
       if (!gateLight) this.fx.cinematicCross();
-      this.scene.zoomTo(1.08, 0.20);
-      this.after(0.48, () => this.scene.zoomTo(1.0, 0.42));
+      /* ④ 프레이밍 (build746) — 카엘·도약 착지점·타격점을 한 화면에 담는다.
+         예전엔 타격점만 1.42배로 밀어 카엘이 화면 오른쪽 밖으로 나갔다.
+         (11시 지시: "카엘이 화면 밖으로 나갔다가 다시 들어오고…전투를 보여줄 수가 없다") */
+      const castFrame = this.scene.frameSpan([
+        { x: h.x, y: h.centerY - 90 },
+        { x: landX, y: h.y - 130 },
+        { x: tx, y: ty - 90 },
+      ], 0.22, { zoomMax: 1.16, padX: 170, padY: 120 });
+      this._ultNote('frame_cast', { z: castFrame });
+      this.after(0.90, () => {
+        if (this.kael && this.kael.state === 'ult') return;   // 강타 뒤 줌아웃은 _ultImpact 가 맡는다
+        this.scene.zoomTo(1.0, 0.42);
+      });
       if (this.boss && this.boss.alive) {
         this.fx.ring(this.boss.x, this.boss.centerY, C.colors.ult, 470, 0.65, 11);
         this.fx.ring(this.boss.x, this.boss.centerY, 0xffffff, 600, 0.78, 7);
       }
       this.summonActive = true;
 
-      // ── ③ 준비음 — 전기 스풀. 검에 전기가 모이며 튄다
+      /* ── ③ 사운드 — 레이어드 큐 시퀀스 (build746)
+         모으기(전) → 도약(전) → 하강(중) → 폭발(중) → 잔향(후) 를 0~2.4초에 끊기지 않게 잇는다.
+         예전처럼 '킹' 하고 끊기는 단발음 대신, 88개 레이어가 시간축으로 이어진다. */
+      const pan = G.clamp(((h.x / 1280) - 0.5) * 0.55, -0.42, 0.42);
+      G.Sfx.ultSequence && G.Sfx.ultSequence(pan, 1.0);
       G.Sfx.ultCharge();
-      for (let i = 0; i < 5; i++) {
-        this.after(0.06 + i * 0.075, () => {
+
+      /* ② 모으기 — 선이 아니라 '면'으로: 검끝 전기 구체 + 바닥 원판 + 두께 있는 띠.
+         선(bolt)은 위에 얹는 보조로 3가닥만 남긴다. */
+      const cx0 = h.x + f * 46, cy0 = h.centerY - 26;
+      this.fx.orb(cx0, cy0, { size: 96, dur: 0.60, color: 0x7ff4ff, core: 0xffffff,
+        alpha: 0.50, grow: 2.0, spin: 3.4 });
+      this.fx.disc(cx0, cy0, { color: 0x2f6bff, core: 0xffffff, size: 190, dur: 0.60,
+        grow: 1.7, alpha: 0.20 });
+      this.fx.disc(h.x, h.y - 6, { color: 0x3f7bff, size: 340, dur: 0.62, grow: 1.5,
+        alpha: 0.18, squash: 0.34 });
+      this.fx.band(h.x, h.y - 6, { color: 0x8ff0ff, radius: 210, dur: 0.58, squash: 0.34,
+        alpha: 0.38, width: 1.1 });
+      this.fx.band(h.x, h.y - 6, { color: 0xc3a4ff, radius: 165, dur: 0.58, squash: 0.34,
+        alpha: 0.28, delay: 0.14 });
+      for (let i = 0; i < 3; i++) {
+        this.after(0.10 + i * 0.14, () => {
           const ax = h.x + f * G.rand(120, 40), ay = h.centerY - G.rand(80, 10);
           this.fx.bolt(ax, ay, ax + G.rand(60, -60), ay + G.rand(70, -70), {
-            color: 0x9ff0ff, glow: 0x2f6bff, width: 3.2, dur: 0.12, branches: 1, jag: 0.26,
+            color: 0x9ff0ff, glow: 0x2f6bff, width: 3.0, dur: 0.12, branches: 1, jag: 0.26,
           });
         });
       }
-      // 도약하며 검을 휘두르는 궤적 — 세 번, 서로 다른 각도
+      // 도약하며 검을 휘두르는 궤적 — 세 번, 서로 다른 각도 (면 원판이 흐른다)
       [0.24, 0.33, 0.41].forEach((tt, i) => this.after(tt, () => {
         this.fx.slash(h.x + f * 30, h.centerY - 20, {
           radius: 250, spread: 1.5, angle: (i - 1) * 0.5 - 0.2 * f, width: 30, dir: f,
           color: C.colors.ult, color2: C.colors.ult2, edge: 0xffffff, dur: 0.2, flare: 1.25, flip: f < 0,
         });
+        this.fx.disc(h.x, h.centerY - 30, { color: C.colors.ult, core: 0xffffff,
+          size: 210, dur: 0.34, grow: 2.0, alpha: 0.22 });
+        this.fx.band(h.x, h.centerY - 30, { color: C.colors.ult2, radius: 175, dur: 0.34,
+          alpha: 0.30, width: 0.95 });
         this.fx.sparkBurst(h.x + f * 20, h.centerY - 30, C.colors.ult2, 14, 560, null, { tex: 'spark' });
-        this.fx.bolt(h.x - f * 40, h.centerY - 120, h.x + f * 110, h.centerY + 40,
-          { color: 0x9ff0ff, glow: 0x3f7bff, width: 3.6, dur: 0.14, branches: 2 });
       }));
       this.after(0.20, () => {
         G.Sfx.playSample && G.Sfx.playSample('sword_whoosh_heavy', { gain: 0.34, rate: 1.06 });
@@ -1679,28 +1714,68 @@
       const gateLight = !!opt.gateLight;
       const remasteredUlt = opt.remasteredUlt || null;
       const impactAt = { x: tx, y: ty - 90 };
-      /* ④ 줌인 — 화면이 타격 지점으로 밀려 들어간다(1.42배) */
-      this.scene.zoomTo(1.42, 0.16, impactAt);
+      /* ④ 줌인 — 강타 순간에 1.42배로 한 번 밀어 넣고, 곧바로 '둘 다 남는' 프레임으로 앉힌다.
+         예전엔 타격점만 계속 확대해 카엘이 화면 밖으로 밀렸다(build746). */
+      this.scene.zoomTo(1.42, 0.10, impactAt);
+      this.after(0.05, () => {
+        const settled = this.scene.frameSpan([
+          { x: h.x, y: h.centerY - 70 },
+          { x: tx, y: ty - 90 },
+        ], 0.22, { zoomMax: 1.42, padX: 150, padY: 90, padScreen: 160 });
+        this._ultNote('frame_impact', { z: settled });
+      });
       this.scene.punch(0.055, 0.24);
       this.scene.shake(26, 0.66, { dirY: 0.55 });
-      this.flashImpact(0.58, 0xffffff);
+      this.flashImpact(0.28, 0xffffff);
       this._ultNote('impact', { zoom: 1.42 });
 
-      /* ② 다층 번개 아크 — 위에서 7가닥, 좌우에서 추가로 내리친다 */
-      this.fx.lightning(tx, ty - 6, { count: 4, spread: 105, width: 4.6, dur: 0.26, height: 560,
+      /* ② 이펙트 — "선이 아니라 원·면" (build746)
+         중심부 원판 → 두께 있는 파동 띠 → 반구 돔 → 전기 구체 → 면 꽃 순서로 면적을 쌓는다.
+         선(번개)은 위에 얹는 보조로만 4가닥 남긴다. */
+      /* 가) 중심 원판 — 흰 코어 + 청록 → 보라로 퍼지는 두꺼운 면 */
+      /* 면은 '보통 합성'으로 칠해 색이 살아나게 한다(가산 합성으로 겹치면 금방 흰 덩어리가 된다) */
+      this.fx.disc(tx, ty - 96, { color: 0x4f9cff, core: 0xd6f2ff, size: 320, dur: 0.60,
+        grow: 2.0, alpha: 0.52, blend: 'normal' });
+      this.fx.disc(tx, ty - 12, { color: 0x2f6bff, core: null, size: 440, dur: 0.76,
+        grow: 1.8, alpha: 0.42, squash: 0.32, blend: 'normal' });
+      this.fx.disc(tx, ty - 40, { color: 0x9f7bff, core: null, size: 260, dur: 0.80,
+        grow: 2.1, alpha: 0.30, squash: 0.75, blend: 'normal' });
+      /* 나) 바닥으로 밀려가는 두께 있는 띠 4겹 — 시안 → 보라 → 금빛 */
+      this.fx.band(tx, ty - 8, { color: 0x9fe9ff, radius: 330, dur: 0.58, squash: 0.32,
+        alpha: 1.0, width: 2.2, blend: 'normal' });
+      this.fx.band(tx, ty - 8, { color: 0x2fb8ff, radius: 460, dur: 0.74, squash: 0.32,
+        alpha: 0.85, width: 1.9, delay: 0.05 });
+      this.fx.band(tx, ty - 8, { color: 0x8a4dff, radius: 600, dur: 0.92, squash: 0.32,
+        alpha: 0.62, width: 1.6, delay: 0.12 });
+      this.fx.band(tx, ty - 8, { color: 0xffb03a, radius: 730, dur: 1.08, squash: 0.32,
+        alpha: 0.40, width: 1.3, delay: 0.2 });
+      /* 다) 부푸는 반구 돔 — 폭발의 부피 */
+      this.fx.dome(tx, ty - 4, { w: 420, h: 250, color: 0x3fc6ff, core: 0xd8f6ff, alpha: 0.42,
+        blend: 'normal' });
+      this.fx.dome(tx, ty - 4, { w: 300, h: 185, color: 0x8f6bff, core: 0xd8c6ff, alpha: 0.32,
+        delay: 0.08, band: false, blend: 'normal' });
+      /* 라) 가운데 전기 구체 + 주위 면 꽃 */
+      this.fx.orb(tx, ty - 100, { size: 150, dur: 0.64, color: 0xffcf6a, core: 0xfff2cc,
+        grow: 2.0, alpha: 0.34, spin: -3.0 });
+      this.fx.bloom(tx, ty - 76, { count: 7, dist: 250, size: 165, dur: 0.66,
+        squash: 0.92, alpha: 0.26, blend: 'normal' });
+      /* 마) 전기 스펙트럼 파동 — 링이 아니라 '살'을 가진 면으로 퍼진다 */
+      this.fx.spectrum(tx, ty - 10, { rings: 3, maxRadius: 540, dur: 0.88, width: 9,
+        stagger: 0.09, fill: true, fillAlpha: 0.10 });
+      this.fx.spectrum(tx, ty - 180, { rings: 2, maxRadius: 370, dur: 0.72, width: 7,
+        squash: 0.72, stagger: 0.08, fill: true, fillAlpha: 0.08 });
+      /* 바) 선은 보조 — 위에서 내리꽂히는 번개 3파 */
+      this.fx.lightning(tx, ty - 6, { count: 5, spread: 110, width: 4.4, dur: 0.26, height: 560,
         color: 0x8ff0ff, glow: 0x2f6bff });
-      this.after(0.05, () => this.fx.lightning(tx - 130, ty - 4, { count: 2, spread: 55, width: 3.2, dur: 0.20, height: 470,
+      this.after(0.05, () => this.fx.lightning(tx - 130, ty - 4, { count: 2, spread: 55, width: 3.0, dur: 0.20, height: 470,
         color: 0xc3a4ff, glow: 0x7a4bff }));
-      this.after(0.11, () => this.fx.lightning(tx + 140, ty - 4, { count: 2, spread: 55, width: 3.2, dur: 0.20, height: 470,
+      this.after(0.11, () => this.fx.lightning(tx + 140, ty - 4, { count: 2, spread: 55, width: 3.0, dur: 0.20, height: 470,
         color: 0xffe0a0, glow: 0xff9d3d }));
       G.Sfx.ultZap(0.34);
       this.after(0.07, () => G.Sfx.ultZap(0.22));
-      /* ② 전기 스펙트럼 파동 — 시안 → 보라 → 금빛으로 퍼진다 (지면·허공 두 겹) */
-      this.fx.spectrum(tx, ty - 10, { rings: 3, maxRadius: 620, dur: 0.78, width: 10, stagger: 0.09 });
-      this.fx.spectrum(tx, ty - 170, { rings: 2, maxRadius: 380, dur: 0.6, width: 7, squash: 0.68, stagger: 0.08 });
       /* ② 고휘도 글로우·스파크 */
-      this.fx.glow(tx, ty - 80, 0xffffff, 260, 0.26, { alpha: 0.5 });
-      this.fx.glow(tx, ty - 80, C.colors.ult2, 520, 0.5, { alpha: 0.34 });
+      this.fx.glow(tx, ty - 80, 0xffffff, 130, 0.24, { alpha: 0.34 });
+      this.fx.glow(tx, ty - 80, C.colors.ult2, 340, 0.50, { alpha: 0.22 });
       this.fx.sparkBurst(tx, ty - 90, 0xffffff, 40, 1180, -Math.PI / 2, { spread: 1.5, tex: 'spark' });
       this.fx.sparkBurst(tx, ty - 20, C.colors.ult2, 34, 820);
 
@@ -1750,9 +1825,8 @@
         }
         this._skillHit(tx, ty, u.radius || 250, dmg, { crit: true, color: C.colors.slash2, knock: 420, slow: 2.5, ...lock });
       }
-      if (this.fx.sheet) {
-        this.fx.sheet('sweep', tx, ty - 110, { start: 8, end: 26, fps: 46, scale: 1.35, alpha: 0.9, rot: -0.25 });
-      }
+      /* ParticleFX 'sweep' 시트는 궁극기에서 뺐다(build746) — 흰 판때기처럼 화면을 덮어
+         원·면 이펙트를 가리고 카엘까지 묻혔다. 면 연출은 위의 원판·띠·돔이 맡는다. */
 
       /* ③ 엔진 폭발음 — 중저음 임팩트 (새 합성 샘플) + 절차적 히트.
          다른 개발선의 리마스터 큐(레이어드)가 있으면 그 위에 얹히고, 없으면 단독으로 난다. */
@@ -1771,8 +1845,36 @@
       this.combo += 3;
       this.comboT = 2.8;
       this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
-      /* 줌을 풀어 준다 — 느린 화면에서 천천히 빠져나온다 */
-      this.after(0.55, () => this.scene.zoomTo(1.0, 0.85));
+      /* ② 한 흐름으로 잇기 — 폭발 뒤로 잔향·잔류가 끊기지 않고 이어진다 (build746)
+         "하나로 이어져야 되는데…" 지시에 따라 타격 후 2초까지 면이 마르지 않게 쌓는다. */
+      this.after(0.14, () => {
+        this.fx.band(tx, ty - 6, { color: 0x8ff0ff, radius: 500, dur: 0.60, squash: 0.30, alpha: 0.28 });
+        this.fx.disc(tx, ty - 60, { color: 0xc3a4ff, core: 0xffffff, size: 280, dur: 0.45, grow: 2.0, alpha: 0.16 });
+      });
+      this.after(0.34, () => {
+        this.fx.band(tx, ty - 6, { color: 0xffe0a0, radius: 620, dur: 0.72, squash: 0.30, alpha: 0.18 });
+        this.fx.debris(tx, ty - 8, 18, C.colors.ult2, 1.35);
+      });
+      this.after(0.58, () => {
+        this.fx.spectrum(tx, ty - 8, { rings: 2, maxRadius: 480, dur: 0.85, width: 7, stagger: 0.12,
+          fill: true, fillAlpha: 0.08, colors: [0x8ff0ff, 0xc3a4ff] });
+        this.fx.disc(tx, ty - 40, { color: 0x3f7bff, size: 380, dur: 0.70, grow: 1.5, alpha: 0.10, squash: 0.55 });
+      });
+      this.after(0.95, () => {
+        this.fx.band(tx, ty - 6, { color: 0x8ff0ff, radius: 900, dur: 0.90, squash: 0.26, alpha: 0.14, width: 0.8 });
+        this.fx.sparkBurst(tx, ty - 120, 0xc3a4ff, 16, 260, -Math.PI / 2, { spread: 1.1, tex: 'spark' });
+      });
+      this.after(1.30, () => {
+        this.fx.disc(tx, ty - 90, { color: C.colors.ult2, size: 460, dur: 0.9, grow: 1.3, alpha: 0.10, squash: 0.8 });
+        this.fx.dust(tx, ty, 1, 0.7);
+      });
+      this.after(1.75, () => this.fx.disc(tx, ty - 70, { color: C.colors.ult, size: 380, dur: 1.0, grow: 1.2, alpha: 0.07, squash: 0.7 }));
+
+      /* 줌을 풀어 준다 — 느린 화면에서 천천히 빠져나온다 (카엘·타격점을 함께 담은 채) */
+      this.after(0.55, () => this.scene.frameSpan([
+        { x: h.x, y: h.centerY - 70 },
+        { x: tx, y: ty - 90 },
+      ], 0.85, { zoomMax: 1.0, padX: 260, padY: 150 }));
     }
 
     _ultNote(phase, extra) {

@@ -471,9 +471,10 @@
       this.ringLayer = new PIXI.Container();    // 2.5D 사각 링 바닥 가이드 (시차 없음)
       this.actorLayer = new PIXI.Container();   // 캐릭터 (battle.js가 채운다)
       this.fxLayer = new PIXI.Container();      // 이펙트·데미지
+      this.fxBackLayer = new PIXI.Container(); // 캐릭터 뒤로 가는 이펙트 — 궁극기 면·돔 (build746)
       this.frontLayer = new PIXI.Container();   // 전경 안개·근경 입자 (캐릭터 앞)
       this.world.addChild(this.skyLayer, this.farLayer, this.midLayer,
-        this.nearLayer, this.lookLayer, this.ringLayer, this.actorLayer, this.fxLayer, this.frontLayer);
+        this.nearLayer, this.lookLayer, this.ringLayer, this.fxBackLayer, this.actorLayer, this.fxLayer, this.frontLayer);
       this.actorLayer.sortableChildren = true;
 
       this.zoom = 1;
@@ -865,6 +866,59 @@
         x: w >= G.W ? G.W / 2 : G.clamp(x, w / 2, G.W - w / 2),
         y: h >= G.H ? G.H / 2 : G.clamp(y, h / 2, G.H - h / 2),
       };
+    }
+
+    /* 여러 지점(카엘·보스·타격점)이 모두 화면 안에 남는 줌·카메라를 한 번에 정한다.
+       build746 — 궁극기에서 카메라가 타격점만 따라가 카엘이 프레임 밖으로 밀리던 문제.
+       points: [{x,y}...] · opts.zoomMax 최대 배율 · opts.padX/padY 가장자리 여백(월드px)
+       반환: 실제 적용한 배율 (1 미만으로는 내리지 않는다 — 월드 밖 검은 틈 방지) */
+    frameSpan(points, dur = 0.2, opts = {}) {
+      const pts = (points || []).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!pts.length) return this.zoom;
+      const zoomMax = Math.max(1, opts.zoomMax ?? 1.42);
+      const padX = opts.padX ?? 130, padY = opts.padY ?? 90;
+      const c = G.VIEW && G.VIEW.cam;
+      const visW = (c && c.active) ? c.visW : G.W;
+      const visH = (c && c.active) ? c.visH : G.H;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const spanX = (maxX - minX) + padX * 2;
+      const spanY = (maxY - minY) + padY * 2;
+      let z = Math.min(zoomMax, visW / Math.max(1, spanX), visH / Math.max(1, spanY));
+      z = Math.max(1, Math.round(z * 1000) / 1000);
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      /* 카메라는 월드 밖으로 못 나가므로 초점이 클램프될 수 있다.
+         클램프된 뒤에도 모든 점이 화면 여백 안에 들어오는지 보고, 안 들어오면 배율을 줄인다.
+         (가장자리에서 싸울 때 카엘이 화면 밖으로 밀리는 일을 막는 부분) */
+      const padS = opts.padScreen ?? 150;
+      const fits = (zz) => {
+        const f = this.focusClamp(cx, cy, zz);
+        for (const p of pts) {
+          const sx = f.x + (p.x - f.x) * zz;
+          const sy = f.y + (p.y - f.y) * zz;
+          if (sx < padS || sx > visW - padS) return false;
+          if (sy < 60 || sy > visH - 60) return false;
+        }
+        return true;
+      };
+      let guard = 0;
+      while (z > 1 && !fits(z) && guard++ < 40) z = Math.max(1, Math.round((z - 0.02) * 1000) / 1000);
+      this.zoomTo(z, dur, { x: cx, y: cy });
+      this._frameSpan = { z, cx: Math.round(cx), cy: Math.round(cy), padX, padY, padScreen: padS, n: pts.length };
+      return z;
+    }
+
+    /* 월드 좌표 → 화면 좌표 (검증·촬영 프레이밍 확인용) */
+    worldToScreen(x, y) {
+      const c = this._camCenter();
+      const bx = c.x + this.camShift.x, by = c.y + this.camShift.y;
+      const z = this.zoom * (this.punchZ || 1);
+      return { x: bx + (x - bx) * z, y: by + (y - by) * z };
     }
 
     /* 카메라 초점 (캐릭터 x) — 레이어별 시차 */

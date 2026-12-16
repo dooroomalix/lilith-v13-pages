@@ -167,6 +167,44 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
       return true;
     },
 
+    /* 궁극기 레이어드 큐 시퀀스 (build746 · 2026-12-16 11시 지시)
+       "효과음을 '킹' 하고 끝내지 말고, 전·중·후로 이어지듯이. 여러 소리를 섞어 레이어드하고
+        플로우대로 높낮이를 조절해서 이어지게."
+       → 6개 큐(모으기·도약·하강·폭발·확산·잔류)를 초 단위로 이어 붙인다.
+         게임 시간(after)이 아니라 실시간 setTimeout을 쓴다 — 슬로우 중에도 소리가 늘어나지 않게. */
+    ultPlan: [
+      /* 구간 트림(dB 감각) — 중(폭발)을 기준으로 전은 -8dB, 후는 -10dB 정도로 두어
+         "작게 시작 → 크게 터지고 → 길게 사그라드는" 흐름을 만든다. */
+      { name: 'ult_charge',  at: 0.00, gain: 2.60 },
+      { name: 'ult_leap',    at: 0.16, gain: 2.40 },
+      { name: 'ult_dive',    at: 0.42, gain: 2.60 },
+      { name: 'ult_impact',  at: 0.62, gain: 1.06 },
+      { name: 'ult_bloom',   at: 0.68, gain: 1.15 },
+      { name: 'ult_residue', at: 1.15, gain: 2.00 },
+    ],
+    ultSequence(pan = 0, gain = 1) {
+      if (this.muted || this.visible === false || !this.ctx) return 0;
+      this.counts.ultSeq = (this.counts.ultSeq || 0) + 1;
+      if (this._ultTimers) for (const t of this._ultTimers) clearTimeout(t);
+      this._ultTimers = [];
+      this._ultPlanLog = [];
+      const fire = (step) => {
+        const ok = this.combatCue(step.name, { pan, gain: gain * step.gain });
+        const def = G.CombatCueData && G.CombatCueData[step.name];
+        this._ultPlanLog.push({ name: step.name, at: step.at, ok: !!ok,
+          layers: def ? def.layers.length : 0,
+          phase: def ? def.orderedPhase : null,
+          hz: def ? [Math.min(...def.layers.map(l => l.hz)), Math.max(...def.layers.map(l => l.hz))] : null,
+          endHz: def ? [Math.min(...def.layers.map(l => l.endHz)), Math.max(...def.layers.map(l => l.endHz))] : null,
+          span: def ? +Math.max(...def.layers.map(l => l.at + l.dur)).toFixed(3) : null });
+      };
+      for (const step of this.ultPlan) {
+        if (step.at <= 0.001) fire(step);
+        else this._ultTimers.push(setTimeout(() => fire(step), Math.round(step.at * 1000)));
+      }
+      return this.ultPlan.length;
+    },
+
     /* 앱 전환·전화 수신·포커스 이동에서 오디오가 뭉개지거나 멈춘 채 돌아오지 않도록 */
     _bindLifecycle() {
       if (this._lifeBound || typeof document === 'undefined') return;

@@ -3,8 +3,10 @@
   const T = () => G.Assets.tex;
 
   class Fx {
-    constructor(layer) {
+    constructor(layer, back = null) {
       this.layer = layer;
+      /* 캐릭터 뒤 레이어 (build746). 없으면 같은 레이어를 쓴다. */
+      this.back = back || layer;
       this.items = [];
       /* 검증 훅 (Step 10-5) — 지금 살아 있는 이펙트 수(count)와 최근 발생 기록(log).
          items 배열은 그대로 두므로 기존 검증(길이·clear)과 호환된다. */
@@ -20,6 +22,12 @@
 
     /* Step 31 — 지금 살아 있는 잔상(고스트) 개수 */
     get ghosts() { return this.items.filter((it) => it.kind === 'ghost').length; }
+
+    /* 오브젝트를 앞/뒤 레이어에 넣는다 — 면·돔은 기본이 '뒤' */
+    _add(obj, behind) {
+      (behind ? this.back : this.layer).addChild(obj);
+      return obj;
+    }
 
     _note(kind) {
       this.emitted++;
@@ -282,7 +290,7 @@
       const o = Object.assign({
         fps: S.fps || 30, start: 0, end: S.frames.length - 1, scale: 1, sx: null, sy: null,
         flip: false, rot: 0, anchorX: 0.5, anchorY: 0.5, alpha: 1,
-        travel: 0, dir: 1, fade: 0.12, additive: true, tint: null,
+        travel: 0, dir: 1, fade: 0.12, additive: true, tint: null, behind: false,
       }, opts);
       const frames = S.frames.slice(Math.max(0, o.start), Math.min(S.frames.length - 1, o.end) + 1);
       if (!frames.length) return null;
@@ -294,7 +302,7 @@
       if (o.tint) sp.tint = o.tint;
       if (o.additive) sp.blendMode = 'add';
       sp.alpha = 0;
-      this.layer.addChild(sp);
+      this._add(sp, o.behind);
       const step = 1 / Math.max(1, o.fps);
       const dur = frames.length / Math.max(1, o.fps);
       const fadeT = Math.max(0.001, o.fade);
@@ -1071,11 +1079,13 @@
 
     /* ---------- 전기 스펙트럼 파동 -------------
        톱니처럼 흔들리는 타원 링이 퍼져 나가며 색이 시안 → 보라 → 금빛으로 흐른다.
+       build746 — opts.fill 이면 링 사이를 “면”으로도 채워, 선만 보이던 결을 면적으로 바꿈.
        opts.rings 개수 · opts.maxRadius 퍼지는 거리 · opts.dur 지속 */
     spectrum(x, y, opts = {}) {
       const o = Object.assign({
         rings: 3, maxRadius: 460, dur: 0.62, width: 7, squash: 0.42,
         colors: [0x7ff4ff, 0xa98bff, 0xffd27a], stagger: 0.085,
+        fill: true, fillAlpha: 0.12,
       }, opts);
       for (let r = 0; r < o.rings; r++) {
         const color = o.colors[r % o.colors.length];
@@ -1089,6 +1099,19 @@
           g.clear();
           if (rad < 4) return;
           const N = 46;
+          /* 면 채움 — 링 안쪽을 옅게 채워 “파동의 살”을 만든다 (build746) */
+          if (o.fill) {
+            for (let k = 0; k < 2; k++) {
+              const rr = rad * (k === 0 ? 0.94 : 0.62);
+              const pts = [];
+              for (let i = 0; i <= N; i++) {
+                const ang = (i / N) * G.TAU;
+                const wob = 1 + Math.sin(ang * 5 + rad * 0.04 + k) * 0.05;
+                pts.push(Math.cos(ang) * rr * wob, Math.sin(ang) * rr * wob * o.squash);
+              }
+              g.poly(pts).fill({ color: k === 0 ? color : 0xffffff, alpha: o.fillAlpha * (k === 0 ? 1 : 0.55) });
+            }
+          }
           for (let layer = 0; layer < 3; layer++) {
             const w = o.width * (layer === 0 ? 3.0 : layer === 1 ? 1.5 : 0.55);
             const a = alpha * (layer === 0 ? 0.12 : layer === 1 ? 0.46 : 0.92);
@@ -1149,6 +1172,202 @@
       };
       this.items.push(item);
       return item;
+    }
+
+    /* ================= 면·원 이펙트 (build746) =================
+       2026-12-16 11시 지시: "이펙트를 선으로 표현하지 말고 원이나 면으로 표현해야지,
+       선으로 자꾸 표현하면 이펙트가 풍성하지 못해."
+       아래 네 가지는 전부 '면적'을 키우는 요소다. 선은 이 위에 얹는 보조로만 쓴다. */
+
+    /* ---------- 원판(면) — 가장 기본이 되는 둥근 빛의 판 -------------
+       방사형 텍스처를 그대로 키우므로 가장자리에 선이 없다.
+       opts: size 최종 지름 · dur · grow 시작 배율 · alpha · squash(지면은 0.3~0.5)
+             color 바깥 면 · core 안쪽 고휘도 면 · delay */
+    disc(x, y, opts = {}) {
+      const o = Object.assign({ color: 0xffffff, core: null, size: 420, dur: 0.5,
+        grow: 2.2, alpha: 0.5, squash: 1, delay: 0, rot: 0, behind: true, blend: 'normal' }, opts);
+      const fire = () => {
+        const c = new PIXI.Container();
+        c.x = x; c.y = y;
+        c.rotation = o.rot;
+        c.blendMode = o.blend;
+        const make = (color, k, a) => {
+          const s = new PIXI.Sprite(T().soft || T().glow);
+          s.anchor.set(0.5);
+          s.tint = color;
+          s.blendMode = o.blend;
+          s.width = o.size * k; s.height = o.size * k * o.squash;
+          s.alpha = a;
+          c.addChild(s);
+          return s;
+        };
+        const outer = make(o.color, 1.0, o.alpha);
+        const inner = o.core != null ? make(o.core, 0.52, o.alpha * 0.9) : null;
+        this._add(c, o.behind);
+        const item = {
+          obj: c, t: 0,
+          update: (dt) => {
+            item.t += dt;
+            const p = item.t / o.dur;
+            if (p >= 1) return false;
+            const k = (o.grow - 1) * G.easeOutCubic(p);
+            outer.width = o.size * (1 + k); outer.height = o.size * o.squash * (1 + k);
+            outer.alpha = o.alpha * Math.pow(1 - p, 1.35);
+            if (inner) {
+              inner.width = o.size * 0.52 * (1 + k * 0.75);
+              inner.height = o.size * o.squash * 0.52 * (1 + k * 0.75);
+              inner.alpha = o.alpha * 0.9 * Math.pow(1 - p, 2.1);
+            }
+            return true;
+          },
+        };
+        this.items.push(item);
+        this._note('disc');
+      };
+      if (o.delay > 0) this._later(o.delay, fire); else fire();
+    }
+
+    /* ---------- 두께 있는 파동 띠 (면적을 가진 충격파) -------------
+       얇은 선 대신 폭이 있는 원환이 퍼진다. 겹쳐 쌓으면 "물결이 면으로 밀려오는" 결이 난다.
+       opts: radius 최종 반지름 · dur · width 폭 배율(1=기본) · squash · alpha · delay · color */
+    band(x, y, opts = {}) {
+      const o = Object.assign({ color: 0xffffff, radius: 420, dur: 0.62, width: 1,
+        squash: 1, alpha: 0.55, delay: 0, rot: 0, start: 0.18, behind: true, blend: 'add' }, opts);
+      const fire = () => {
+        const s = new PIXI.Sprite(T().band);
+        s.anchor.set(0.5);
+        s.x = x; s.y = y;
+        s.rotation = o.rot;
+        s.tint = o.color;
+        s.blendMode = o.blend;
+        s.width = o.radius * 2 * o.start; s.height = o.radius * 2 * o.start * o.squash;
+        this._add(s, o.behind);
+        const item = {
+          obj: s, t: 0,
+          update: (dt) => {
+            item.t += dt;
+            const p = item.t / o.dur;
+            if (p >= 1) return false;
+            const r = o.radius * (o.start + (1 - o.start) * G.easeOutCubic(p));
+            s.width = r * 2 * o.width; s.height = r * 2 * o.width * o.squash;
+            s.alpha = o.alpha * Math.pow(1 - p, 1.25) * (p < 0.12 ? p / 0.12 : 1);
+            return true;
+          },
+        };
+        this.items.push(item);
+        this._note('band');
+      };
+      if (o.delay > 0) this._later(o.delay, fire); else fire();
+    }
+
+    /* ---------- 돔(반구) — 지면에서 부풀어 오르는 면 -------------
+       폭발의 '부피'를 보여 준다. 바닥에 붙은 반투명 반구 + 바닥 띠.
+       opts: w 폭 · h 높이 · dur · color · core · alpha · delay */
+    dome(x, y, opts = {}) {
+      const o = Object.assign({ w: 520, h: 300, dur: 0.72, color: 0x8ff0ff, core: 0xffffff,
+        alpha: 0.34, delay: 0, band: true, behind: true, blend: 'normal' }, opts);
+      const fire = () => {
+        const s = new PIXI.Sprite(T().glow);
+        s.anchor.set(0.5, 1);
+        s.x = x; s.y = y;
+        s.tint = o.color;
+        s.blendMode = o.blend;
+        s.width = o.w * 0.35; s.height = o.h * 0.35;
+        this._add(s, o.behind);
+        const core = new PIXI.Sprite(T().soft || T().glow);
+        core.anchor.set(0.5, 1);
+        core.x = x; core.y = y;
+        core.tint = o.core;
+        core.blendMode = o.blend;
+        core.width = o.w * 0.22; core.height = o.h * 0.30;
+        this._add(core, o.behind);
+        if (o.band) this.band(x, y, { color: o.color, radius: o.w * 0.62, dur: o.dur * 0.9, squash: 0.30, alpha: o.alpha * 0.9 });
+        const item = {
+          obj: s, extra: core, t: 0,
+          update: (dt) => {
+            item.t += dt;
+            const p = item.t / o.dur;
+            if (p >= 1) { core.destroy(); return false; }
+            const k = G.easeOutCubic(Math.min(1, p / 0.45));
+            s.width = o.w * (0.35 + 0.65 * k); s.height = o.h * (0.35 + 0.65 * k);
+            s.alpha = o.alpha * Math.pow(1 - p, 1.3);
+            core.width = o.w * 0.22 * (0.35 + 0.65 * k); core.height = o.h * 0.30 * (0.35 + 0.65 * k);
+            core.alpha = o.alpha * 1.5 * Math.pow(1 - p, 2.2);
+            return true;
+          },
+        };
+        this.items.push(item);
+        this._note('dome');
+      };
+      if (o.delay > 0) this._later(o.delay, fire); else fire();
+    }
+
+    /* ---------- 전기 구체(오브) — 모으는 힘의 덩어리 -------------
+       충전 구간에서 검·손 주위에 맺히는 공 모양. 면(글로우) 위에 얇은 회전 띠 2겹만 얹는다.
+       opts: size · dur · color · core · spin · grow · alpha · delay */
+    orb(x, y, opts = {}) {
+      const o = Object.assign({ size: 150, dur: 0.5, color: 0x7ff4ff, core: 0xffffff,
+        spin: 3.2, grow: 1.5, alpha: 0.6, delay: 0 }, opts);
+      const fire = () => {
+        const c = new PIXI.Container();
+        c.x = x; c.y = y;
+        c.blendMode = 'add';
+        const halo = new PIXI.Sprite(T().glow);
+        halo.anchor.set(0.5); halo.tint = o.color; halo.blendMode = 'add';
+        halo.width = o.size * 2.0; halo.height = o.size * 2.0; halo.alpha = o.alpha * 0.55;
+        const core = new PIXI.Sprite(T().soft || T().glow);
+        core.anchor.set(0.5); core.tint = o.core; core.blendMode = 'add';
+        core.width = o.size * 0.95; core.height = o.size * 0.95; core.alpha = o.alpha;
+        const rim = new PIXI.Sprite(T().band);
+        rim.anchor.set(0.5); rim.tint = o.color; rim.blendMode = 'add';
+        rim.width = o.size * 1.5; rim.height = o.size * 1.5; rim.alpha = o.alpha * 0.7;
+        const rim2 = new PIXI.Sprite(T().band);
+        rim2.anchor.set(0.5); rim2.tint = o.core; rim2.blendMode = 'add';
+        rim2.width = o.size * 1.05; rim2.height = o.size * 1.05; rim2.alpha = o.alpha * 0.45;
+        c.addChild(halo, rim, rim2, core);
+        this.layer.addChild(c);
+        const item = {
+          obj: c, t: 0,
+          update: (dt) => {
+            item.t += dt;
+            const p = item.t / o.dur;
+            if (p >= 1) return false;
+            const pulse = 1 + Math.sin(item.t * 26) * 0.06;
+            const k = (1 + (o.grow - 1) * G.easeOutCubic(p)) * pulse;
+            c.scale.set(k);
+            c.rotation += dt * o.spin;
+            halo.alpha = o.alpha * 0.55 * Math.pow(1 - p, 1.2);
+            core.alpha = o.alpha * Math.pow(1 - p, 1.1);
+            return true;
+          },
+        };
+        this.items.push(item);
+        this._note('orb');
+      };
+      if (o.delay > 0) this._later(o.delay, fire); else fire();
+    }
+
+    /* ---------- 면 꽃(블룸) — 여러 원판이 방사형으로 퍼진다 -------------
+       폭발의 "풍성함"을 만드는 마지막 한 겹. count 개의 둥근 면이 바깥으로 흩어진다.
+       opts: count · dist · size · dur · colors · delay · squash */
+    bloom(x, y, opts = {}) {
+      const o = Object.assign({ count: 8, dist: 260, size: 200, dur: 0.62,
+        colors: [0xffffff, 0x8ff0ff, 0xc3a4ff, 0xffe0a0], delay: 0, squash: 1, alpha: 0.42,
+        blend: 'normal' }, opts);
+      const fire = () => {
+        for (let i = 0; i < o.count; i++) {
+          const ang = (i / o.count) * G.TAU + G.rand(0.24, -0.24);
+          const d = o.dist * G.rand(1.1, 0.62);
+          this.disc(x + Math.cos(ang) * d * 0.35, y + Math.sin(ang) * d * 0.35 * o.squash, {
+            color: o.colors[i % o.colors.length], core: 0xffffff,
+            size: o.size * G.rand(1.15, 0.72), dur: o.dur * G.rand(1.2, 0.8),
+            grow: 2.6, alpha: o.alpha, squash: o.squash, blend: o.blend,
+            delay: i * 0.012, rot: ang, behind: false,
+          });
+        }
+        this._note('bloom');
+      };
+      if (o.delay > 0) this._later(o.delay, fire); else fire();
     }
 
     update(dt) {
