@@ -241,15 +241,29 @@
       return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(v);
     },
 
+    /* build747 — 모바일 회선의 순간 끊김(1회 5xx·timeout)으로 임계 이미지 한 장이 실패하면
+       부팅 전체가 멈추던 문제를 막기 위해 이미지 한 장을 최대 3번까지 다시 받는다. */
     _img(path) {
       path = this._v(path);
       if (this._imgCache[path]) return this._imgCache[path];
-      const p = new Promise((resolve, reject) => {
+      const load = (attempt) => new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => reject(new Error('image load failed: ' + path));
-        img.src = path;
+        img.src = path + (attempt > 0 ? '&retry=' + attempt : '');
       });
+      const p = (async () => {
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            return await load(attempt);
+          } catch (e) {
+            lastErr = e;
+            if (attempt < 2) await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+          }
+        }
+        throw lastErr;
+      })();
       this._imgCache[path] = p;
       return p;
     },

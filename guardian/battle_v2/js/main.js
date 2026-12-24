@@ -1,11 +1,34 @@
 /* main.js : 부팅, 화면 스케일, 입력 연결, 메인 루프 */
 (function () {
   const errBox = document.getElementById('err');
+  const errMsg = document.getElementById('errMsg');
+  const loadingEl = document.getElementById('loading');
   window.__errors = [];
+  function hideLoading() { if (loadingEl) loadingEl.classList.add('hide'); }
+  /* build747 — 오류가 나면 이유를 보여 주고 '다시 시도' 버튼으로 스스로 복구할 수 있게 한다 */
   function fail(msg) {
     window.__errors.push(String(msg));
-    errBox.style.display = 'block';
-    errBox.textContent = window.__errors.slice(-4).join('\n');
+    hideLoading();
+    if (!errBox) return;
+    errBox.style.display = 'flex';
+    const text = window.__errors.slice(-4).join('\n');
+    if (errMsg) errMsg.textContent = text; else errBox.textContent = text;
+  }
+  const errRetry = document.getElementById('errRetry');
+  if (errRetry) errRetry.addEventListener('click', () => { try { location.reload(); } catch (_) {} });
+
+  /* build747 — PixiJS(WebGL)를 세울 수 없는 브라우저·웹뷰인지 먼저 확인한다.
+     예전에는 Pixi 내부의 영문 예외('CanvasRenderer is not yet implemented')만 빨간 상자에 떴다. */
+  function webglAvailable() {
+    try {
+      if (!window.WebGLRenderingContext) return false;
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (!gl) return false;
+      const lose = gl.getExtension && gl.getExtension('WEBGL_lose_context');
+      if (lose) { try { lose.loseContext(); } catch (_) {} }
+      return true;
+    } catch (e) { return false; }
   }
   window.addEventListener('error', (e) => fail((e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')));
   window.addEventListener('unhandledrejection', (e) => fail('promise: ' + (e.reason && e.reason.message ? e.reason.message : e.reason)));
@@ -52,6 +75,10 @@
   }
 
   async function boot() {
+    if (!webglAvailable()) {
+      fail('이 브라우저에서는 게임 그래픽(WebGL)을 켤 수 없습니다.\nChrome 앱에서 다시 열거나, 브라우저 설정의 하드웨어 가속을 켠 뒤 다시 시도해 주세요.');
+      return;
+    }
     const res = Math.min(window.devicePixelRatio || 1, 2);
     const m0 = measure();
     curW = m0.portrait ? m0.vw : G.W;
@@ -80,7 +107,7 @@
     try {
       await G.Assets.load();
     } catch (e) {
-      fail('asset load: ' + e.message);
+      fail('asset load: ' + e.message + '\n인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
       return;
     }
 
@@ -102,7 +129,12 @@
       }
     });
 
-    const kaelControls = G.installKaelControls(game);
+    let kaelControls = { sync() {}, release() {} };
+    try {
+      kaelControls = G.installKaelControls(game) || kaelControls;
+    } catch (e) {
+      try { console.warn('kael controls skipped:', e && e.message ? e.message : e); } catch (_) {}
+    }
     app.ticker.add(() => kaelControls.sync());
 
     // ---- 입력 ----
@@ -217,7 +249,12 @@
       && !!introHost;
     // The private intro owns the soundtrack until the actual first wave starts.
     if (embeddedIntro) G.Sfx._bgmScheduled = true;
-    game.enterLobby();
+    try {
+      game.enterLobby();
+    } catch (e) {
+      fail('lobby: ' + (e && e.message ? e.message : e));
+    }
+    hideLoading();
     if (embeddedIntro) {
       let launched = false;
       const signal = (state) => window.parent.postMessage({kind:'guardian-intro-v1', state}, introHost);

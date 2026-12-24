@@ -116,10 +116,23 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
     },
     visible: true,
 
+    /* build747 — 오디오는 있으면 좋은 것이지 게임 시작을 막는 조건이 아니다.
+       AudioContext 생성·초기화가 예외를 던지는 기기(웹뷰·오디오 장치 없는 환경 등)에서도
+       부팅·입력이 그대로 진행되도록 조용히 소리만 끄고 넘어간다. */
     init() {
-      if (this.ctx) return;
+      if (this.ctx || this._audioDead) return;
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) { this._audioDead = true; return; }
+      try {
+        this._initCtx(AC);
+      } catch (e) {
+        this._audioDead = true;
+        this.ctx = null; this.master = null; this.limiter = null; this.sfxBus = null;
+        try { console.warn('audio init skipped:', e && e.message ? e.message : e); } catch (_) {}
+      }
+    },
+
+    _initCtx(AC) {
       this.ctx = new AC();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : this.mix.master;
@@ -265,6 +278,15 @@ G.CombatFoleyData={"knocker":{"rate":22050,"pcm":"AAD+/////v/6/wYABQAJACEAGQApAE
 
     /* 첫 제스처 · 복귀 · 디버그에서 부른다. 이미 풀려 있으면 잠금 해제 횟수는 늘리지 않는다. */
     resume(via) {
+      try {
+        return this._resume(via);
+      } catch (e) {
+        try { console.warn('audio resume skipped:', e && e.message ? e.message : e); } catch (_) {}
+        return false;
+      }
+    },
+
+    _resume(via) {
       this.init();
       if (!this.ctx) return false;
       const wasSuspended = this.ctx.state !== 'running';
